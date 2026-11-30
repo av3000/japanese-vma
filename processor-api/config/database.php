@@ -62,9 +62,16 @@ return [
             // binds the parameters. DB_DISABLE_PREPARES=false switches it off. The constant exists
             // only when pdo_pgsql is loaded, so it is added conditionally; further driver options
             // go on the end with `+`, because a spread would renumber the integer keys.
-            'options' => (env('DB_DISABLE_PREPARES', true) && defined('PDO::PGSQL_ATTR_DISABLE_PREPARES'))
+            //
+            // DB_PERSISTENT=true keeps the Postgres connection open in each Apache child between
+            // requests, so a request skips the TCP, TLS and login handshake (~250 ms through the
+            // Supabase pooler). It is off unless the environment sets it: production only. Each
+            // child then holds one connection for its lifetime, so Apache's MaxRequestWorkers
+            // (.docker/mpm-prefork-ci.conf) is the most connections the API can hold open.
+            'options' => ((env('DB_DISABLE_PREPARES', true) && defined('PDO::PGSQL_ATTR_DISABLE_PREPARES'))
                 ? [PDO::PGSQL_ATTR_DISABLE_PREPARES => true]
-                : [],
+                : [])
+                + (env('DB_PERSISTENT', false) ? [PDO::ATTR_PERSISTENT => true] : []),
         ],
 
         // The health check's own connection to the same database, with a connect timeout inside

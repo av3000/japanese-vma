@@ -101,6 +101,19 @@ What follows from that:
 
 The backend CI smoke test starts the image through the same script, so a broken start script fails the build before it is pushed.
 
+### Database connections and worker cap
+
+Each Apache child (prefork, `mod_php`) is one worker. The production image caps them in `processor-api/.docker/mpm-prefork-ci.conf`: `MaxRequestWorkers 8` (also `ServerLimit 8`), 2 to 4 spare children, each child recycled after 1000 requests. Apache's default of 150 would not fit in Render's 512 MB, and the 0.1 CPU gains nothing from more children.
+
+The Render web service sets `DB_PERSISTENT=true`. A child then opens its Postgres connection on its first database request and keeps it for later requests, so a request no longer pays the TCP, TLS and login handshake to the Supabase session pooler (about 250 ms). Locally and in tests the variable is unset, so each process uses one connection as before.
+
+What follows from that:
+
+- **The worker cap is the connection cap.** At most 8 connections stay open through the session pooler, each held by an idle or busy child. Raising `MaxRequestWorkers` raises that number one for one, and it must stay below the pooler's pool size (Supabase, Database, Connection pooling; the default on Nano is 15). The health check opens one extra, non-persistent connection per check, and migrations from CI open one more.
+- **Turning it off.** Set `DB_PERSISTENT=false` (or remove it) on Render and redeploy: the config cache holds the value from the start. Requests are slower by the handshake, nothing else changes.
+- **A dropped connection recovers.** If the pooler or Postgres closes an idle connection, the next request reconnects and still succeeds (checked locally by terminating every backend with `pg_terminate_backend` mid-run: all following requests returned 200).
+- **An open transaction does not leak, a session setting does.** A request that ends with its transaction still open is rolled back before the next request on that child (checked in the built image: 40 requests that exited mid-transaction, then 40 that saw none). A plain `SET` (for example `SET statement_timeout`) is session state and survives into the next request served by the same child. The application issues none today; use `SET LOCAL` inside a transaction, as the health check does.
+
 ## Local Runtime
 
 Backend Compose commands run from `processor-api/`; frontend Compose commands run from `client/`. There is no assumed repository-root Compose file.
