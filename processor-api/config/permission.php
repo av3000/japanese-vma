@@ -126,8 +126,11 @@ return [
      * \Spatie\Permission\Events\PermissionDetached
      *
      * To enable, set to true, and then create listeners to watch these events.
+     *
+     * On, because InvalidateCachedAdminFlag listens to the role events to drop a user's cached
+     * admin flag the moment their roles change.
      */
-    'events_enabled' => false,
+    'events_enabled' => true,
 
     /*
      * Teams Feature.

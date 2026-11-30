@@ -20,10 +20,11 @@ use LogicException;
 final class PassportCurrentUserProvider implements CurrentUserProviderInterface
 {
     /**
-     * How long a user's admin flag is served from the cache. A role change made while a user is
-     * active therefore reaches their next request within this many seconds.
+     * How long a user's admin flag is served from the cache. Role changes made through Spatie
+     * invalidate it at once (InvalidateCachedAdminFlag); this lifetime only bounds a change written
+     * straight to the database, such as a manual SQL fix.
      */
-    public const ADMIN_FLAG_CACHE_SECONDS = 30;
+    public const ADMIN_FLAG_CACHE_SECONDS = 1800;
 
     private const ADMIN_FLAG_CACHE_KEY_PREFIX = 'auth.is-admin.';
 
@@ -74,6 +75,14 @@ final class PassportCurrentUserProvider implements CurrentUserProviderInterface
             name: new UserName((string) $user->name),
             isAdmin: self::isAdmin($user),
         );
+    }
+
+    /**
+     * Drop a user's cached admin flag, so their next request reads their roles afresh.
+     */
+    public static function invalidateAdminFlag(int|string $userId): void
+    {
+        Cache::forget(self::ADMIN_FLAG_CACHE_KEY_PREFIX.$userId);
     }
 
     public function currentUser(): ?DomainUser

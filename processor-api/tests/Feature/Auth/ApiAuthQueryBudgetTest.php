@@ -8,6 +8,7 @@ use App\Domain\Shared\Enums\ArticleStatus;
 use App\Domain\Shared\Enums\PublicityStatus;
 use App\Domain\Shared\Enums\UserRole;
 use App\Infrastructure\Auth\Passport\ApiTokenGuard;
+use App\Infrastructure\Auth\Providers\PassportCurrentUserProvider;
 use App\Infrastructure\Persistence\Models\Article;
 use App\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -99,7 +100,7 @@ final class ApiAuthQueryBudgetTest extends TestCase
         $this->signedInRequest($result->accessToken, '/api/v1/me')->assertUnauthorized();
     }
 
-    public function test_removing_the_admin_role_takes_effect_within_the_cache_lifetime(): void
+    public function test_removing_the_admin_role_takes_effect_on_the_very_next_request(): void
     {
         $admin = $this->createUser();
         $admin->assignRole(UserRole::ADMIN->value);
@@ -109,13 +110,24 @@ final class ApiAuthQueryBudgetTest extends TestCase
         $this->assertListedFor($token, $privateArticle, true);
 
         $admin->removeRole(UserRole::ADMIN->value);
-
-        $this->travel(61)->seconds();
 
         $this->assertListedFor($token, $privateArticle, false);
     }
 
-    public function test_the_admin_flag_is_cached_between_requests_inside_the_cache_lifetime(): void
+    public function test_granting_the_admin_role_takes_effect_on_the_very_next_request(): void
+    {
+        $user = $this->createUser();
+        $privateArticle = $this->createPrivateArticleOfSomeoneElse();
+        $token = $this->tokenFor($user);
+
+        $this->assertListedFor($token, $privateArticle, false);
+
+        $user->assignRole(UserRole::ADMIN->value);
+
+        $this->assertListedFor($token, $privateArticle, true);
+    }
+
+    public function test_a_role_change_that_bypasses_the_application_takes_effect_once_the_cache_expires(): void
     {
         $admin = $this->createUser();
         $admin->assignRole(UserRole::ADMIN->value);
@@ -124,9 +136,13 @@ final class ApiAuthQueryBudgetTest extends TestCase
 
         $this->assertListedFor($token, $privateArticle, true);
 
-        $admin->removeRole(UserRole::ADMIN->value);
+        DB::table('model_has_roles')->where('model_id', $admin->id)->delete();
 
         $this->assertListedFor($token, $privateArticle, true);
+
+        $this->travel(PassportCurrentUserProvider::ADMIN_FLAG_CACHE_SECONDS + 1)->seconds();
+
+        $this->assertListedFor($token, $privateArticle, false);
     }
 
     private function createPrivateArticleOfSomeoneElse(): Article

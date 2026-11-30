@@ -2,10 +2,13 @@
 
 namespace App\Providers;
 
+use App\Infrastructure\Auth\Listeners\InvalidateCachedAdminFlag;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Listeners\SendEmailVerificationNotification;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Event;
+use Spatie\Permission\Events\RoleAttached;
+use Spatie\Permission\Events\RoleDetached;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -17,6 +20,12 @@ class EventServiceProvider extends ServiceProvider
     protected $listen = [
         Registered::class => [
             SendEmailVerificationNotification::class,
+        ],
+        RoleAttached::class => [
+            InvalidateCachedAdminFlag::class,
+        ],
+        RoleDetached::class => [
+            InvalidateCachedAdminFlag::class,
         ],
     ];
 
