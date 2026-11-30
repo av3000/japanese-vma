@@ -11,6 +11,12 @@ import { sentenceIndex } from '@/api/generated/sentence/sentence';
 import { wordIndex } from '@/api/generated/word/word';
 import { repeatRows } from '@/components/shared/DataTable/DataTable.fixtures';
 import { submitForm, typeInto } from '@/test/formEvents';
+import {
+	FakeIntersectionObserver,
+	installFakeIntersectionObserver,
+	removeFakeIntersectionObserver,
+	reveal,
+} from '@/test/intersectionObserver';
 import { renderWithAct } from '@/test/renderWithAct';
 import { EntryKanji, KanjiRelated, RadicalKanji, RELATED_PREVIEW_ROWS, WordRelated } from './';
 import {
@@ -343,6 +349,88 @@ describe('dictionary related sections', () => {
 			expect(headings(container)).toEqual(['Kanji in this sentence59']);
 			expect(container.querySelectorAll('table[aria-label="Kanji"] tbody tr')).toHaveLength(59);
 			expect(container.querySelector('[aria-label^="Save "]')).toBeNull();
+
+			await unmount();
+		});
+	});
+
+	describe('related articles load when their section is visible', () => {
+		beforeEach(() => installFakeIntersectionObserver());
+		afterEach(() => removeFakeIntersectionObserver());
+
+		/** The element the page watches: the wrapper around the "Articles with …" section. */
+		const articlesSection = (container: HTMLElement) => {
+			const heading = Array.from(container.querySelectorAll('h2')).find((h2) =>
+				h2.textContent?.startsWith('Articles with'),
+			);
+
+			return heading?.closest('section')?.parentElement as HTMLElement;
+		};
+
+		it('sends no article request for a kanji until the articles section scrolls into view', async () => {
+			vi.mocked(wordIndex).mockImplementation(serve(personWordRows, 30) as never);
+			vi.mocked(sentenceIndex).mockImplementation(serve(personSentenceRows, 30) as never);
+			vi.mocked(articleIndex).mockImplementation(serve(articleRows, 2) as never);
+
+			const { container, unmount } = await render(<KanjiRelated kanji={kanjiPerson} showSave={false} />);
+
+			await vi.waitFor(() => expect(button(container, 'See all 30 words')).toBeDefined());
+			expect(wordIndex).toHaveBeenCalled();
+			expect(sentenceIndex).toHaveBeenCalled();
+			expect(articleIndex).not.toHaveBeenCalled();
+
+			await reveal(articlesSection(container));
+
+			await vi.waitFor(() => expect(button(container, 'See all 2 articles')).toBeDefined());
+			expect(articleIndex).toHaveBeenCalledTimes(1);
+
+			await unmount();
+		});
+
+		it('sends no article request for a word until its articles section scrolls into view', async () => {
+			vi.mocked(articleIndex).mockImplementation(serve(articleRows, 2) as never);
+
+			const { container, unmount } = await render(
+				<WordRelated word={{ ...wordManyKanji, kanjis: wordManyKanji.kanjis ?? [] }} />,
+			);
+
+			expect(articleIndex).not.toHaveBeenCalled();
+			expect(container.textContent).toContain('Loading articles…');
+
+			await reveal(articlesSection(container));
+
+			await vi.waitFor(() => expect(button(container, 'See all 2 articles')).toBeDefined());
+			expect(articleIndex).toHaveBeenCalledTimes(1);
+
+			await unmount();
+		});
+
+		it('starts loading about a screen before the section is reached', async () => {
+			vi.mocked(articleIndex).mockImplementation(serve(articleRows, 2) as never);
+
+			const { unmount } = await render(
+				<WordRelated word={{ ...wordManyKanji, kanjis: wordManyKanji.kanjis ?? [] }} />,
+			);
+
+			expect(FakeIntersectionObserver.instances.map((observer) => observer.options?.rootMargin)).toContain(
+				'600px',
+			);
+
+			await unmount();
+		});
+
+		it('keeps the request once made when the section scrolls away again', async () => {
+			vi.mocked(articleIndex).mockImplementation(serve(articleRows, 2) as never);
+
+			const { container, unmount } = await render(
+				<WordRelated word={{ ...wordManyKanji, kanjis: wordManyKanji.kanjis ?? [] }} />,
+			);
+			await reveal(articlesSection(container));
+			await vi.waitFor(() => expect(button(container, 'See all 2 articles')).toBeDefined());
+			await reveal(articlesSection(container), false);
+
+			expect(button(container, 'See all 2 articles')).toBeDefined();
+			expect(articleIndex).toHaveBeenCalledTimes(1);
 
 			await unmount();
 		});

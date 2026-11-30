@@ -4,6 +4,7 @@ import { QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { UseMutationOptions } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { articleKeys } from '@/api/articles/keys';
+import { dashboardKeys } from '@/api/dashboard/keys';
 import type { ArticleCreatedResource } from '@/api/generated/model/articleCreatedResource';
 import { ProcessingStatus } from '@/api/generated/model/processingStatus';
 import type { StoreArticleRequest } from '@/api/generated/model/storeArticleRequest';
@@ -79,6 +80,7 @@ describe('ArticleCreatePage', () => {
 		options.onSuccess?.(created, {} as StoreArticleRequest, undefined, CALLBACK_CONTEXT);
 
 		expect(invalidate).toHaveBeenCalledWith({ queryKey: articleKeys.lists() });
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: dashboardKeys.all });
 		expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['articles'] });
 		expect(navigateMock).toHaveBeenCalledWith('/articles/new-uuid');
 	});

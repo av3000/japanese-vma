@@ -15,33 +15,40 @@ const COUNT_ONLY = { per_page: 1, include_stats_counts: false, include_hashtags:
 
 /**
  * The owner's totals for the dashboard header, unfiltered so they do not move while the tables
- * are filtered (UI-DASH-00, #450). Three one-row reads of the existing list endpoints, run in
- * parallel under one key; no summary endpoint.
+ * are filtered (UI-DASH-00, #450). One-row reads of the existing list endpoints; no summary
+ * endpoint. The article and list counts go out together. Nothing awaits review when the owner has
+ * no articles, so that third read is only sent once the article count says it can return a row.
  */
 export const fetchDashboardCounts = async (ownerUuid: string, signal?: AbortSignal): Promise<DashboardCounts> => {
-	const [articles, lists, awaiting] = await Promise.all([
+	const [articles, lists] = await Promise.all([
 		articleIndex({ author_uid: ownerUuid, ...COUNT_ONLY, include_facets: false }, undefined, signal),
 		catalogueIndex(
 			{ owner_uid: ownerUuid, ...COUNT_ONLY, public_only: false, custom_only: false },
 			undefined,
 			signal,
 		),
-		articleIndex(
-			{
-				author_uid: ownerUuid,
-				...COUNT_ONLY,
-				include_facets: false,
-				'statuses[]': [...AWAITING_REVIEW_STATUSES],
-			},
-			undefined,
-			signal,
-		),
 	]);
+
+	const awaiting =
+		articles.pagination.total === 0
+			? 0
+			: (
+					await articleIndex(
+						{
+							author_uid: ownerUuid,
+							...COUNT_ONLY,
+							include_facets: false,
+							'statuses[]': [...AWAITING_REVIEW_STATUSES],
+						},
+						undefined,
+						signal,
+					)
+				).pagination.total;
 
 	return {
 		articles: articles.pagination.total,
 		lists: lists.pagination.total,
-		awaitingReview: awaiting.pagination.total,
+		awaitingReview: awaiting,
 	};
 };
 

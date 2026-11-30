@@ -50,10 +50,13 @@ afterEach(() => {
 });
 
 describe('LatestArticles', () => {
-	it('asks for four articles without facets', () => {
+	it('asks for four articles without facets, and never polls them for processing status', () => {
 		render({ status: 'pending' });
 
-		expect(hookArgs).toHaveBeenCalledWith({ filters: { per_page: 4, include_facets: false } });
+		expect(hookArgs).toHaveBeenCalledWith({
+			filters: { per_page: 4, include_facets: false },
+			pollProcessing: false,
+		});
 		expect(LATEST_ARTICLES_FILTERS).toEqual({ per_page: 4, include_facets: false });
 	});
 
