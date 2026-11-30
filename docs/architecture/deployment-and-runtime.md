@@ -87,6 +87,20 @@ Any production change involving jobs, serialization, queue names, Redis behavior
 - Render web configuration;
 - operational documentation.
 
+## Backend Container Start
+
+The production image (`processor-api/.docker/Dockerfile.ci`) starts through `processor-api/.docker/start-ci.sh`, not straight through Apache. On every start, with the environment Render has just injected, the script runs `php artisan optimize` (config, events, routes and views) and `php artisan filament:optimize` (Filament components and icons), then hands over to `apache2-foreground`. The caches are built at start, never at image build, because Render supplies its environment variables only at runtime.
+
+What follows from that:
+
+- **An environment change needs a redeploy.** The config cache holds the values from the start. Changing a variable on Render (database host, Redis URL, Passport keys, `TELESCOPE_ENABLED`) takes effect only when the service restarts. This also applies to `QUEUE_BLOCK_FOR`.
+- **OPcache no longer checks file timestamps** (`opcache.validate_timestamps=0`, set in `processor-api/.docker/opcache-ci.ini`). The code is baked into the image, so a running container never sees a changed file.
+- **A failed cache does not stop the container.** The script logs a warning and starts Apache anyway, slower but serving. Look for `framework caching failed` in the Render log.
+- **The Reverb service is not covered.** It overrides the start command (`php artisan reverb:start`), so it runs without these caches.
+- **Telescope is disabled in production.** `config/telescope.php` defaults `TELESCOPE_ENABLED` to `true`, so the Render API web service must set `TELESCOPE_ENABLED=false`, otherwise the query watcher records every query in memory on every request. The repository cannot show whether Render sets it; confirm it on the Render dashboard.
+
+The backend CI smoke test starts the image through the same script, so a broken start script fails the build before it is pushed.
+
 ## Local Runtime
 
 Backend Compose commands run from `processor-api/`; frontend Compose commands run from `client/`. There is no assumed repository-root Compose file.
@@ -159,6 +173,8 @@ Provider-level verification remains an operational action. A documentation revie
 - `.github/workflows/backend-image.yml`
 - `.github/workflows/backend-deploy.yml`
 - `.github/workflows/backend-operations.yml`
+- `processor-api/.docker/Dockerfile.ci`
+- `processor-api/.docker/start-ci.sh`
 - `processor-api/docker-compose.yml`
 - `client/docker-compose.yml`
 - `processor-api/tests/Feature/OperationalRoutesTest.php`
