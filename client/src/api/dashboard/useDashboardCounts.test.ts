@@ -45,4 +45,21 @@ describe('fetchDashboardCounts', () => {
 			undefined,
 		);
 	});
+
+	it('asks nothing about approval when the owner has no articles: none can await review', async () => {
+		vi.mocked(articleIndex).mockReset();
+		vi.mocked(catalogueIndex).mockReset();
+		vi.mocked(articleIndex).mockResolvedValue(page(0) as never);
+		vi.mocked(catalogueIndex).mockResolvedValue(page(3) as never);
+
+		await expect(fetchDashboardCounts('owner-uuid')).resolves.toEqual({
+			articles: 0,
+			lists: 3,
+			awaitingReview: 0,
+		});
+
+		expect(articleIndex).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(articleIndex).mock.calls[0][0]).not.toHaveProperty('statuses[]');
+		expect(catalogueIndex).toHaveBeenCalledTimes(1);
+	});
 });

@@ -7,6 +7,9 @@ import { RelatedArticleList } from './RelatedArticleList';
 /** Rows shown under each related heading; the rest are one click away in the modal. */
 export const RELATED_PREVIEW_ROWS = 5;
 
+/** How far ahead of the viewport the articles preview starts loading, so it is usually ready on arrival. */
+export const RELATED_ARTICLES_LOAD_MARGIN = '200px';
+
 interface ArticleListModalBodyProps {
 	filters: RelatedArticleFilters;
 	emptyMessage: string;

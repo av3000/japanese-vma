@@ -3,11 +3,12 @@ import { useRef } from 'react';
 import { useWordArticlePages, wordArticleFilters } from '@/api/articles/related';
 import type { KanjiResource } from '@/api/generated/model/kanjiResource';
 import { RelatedListModal, RelatedPreview } from '@/components/features/japanese/dictionaryList';
+import { useInView } from '@/hooks/useInView';
 import { useModal } from '@/hooks/useModal';
 import { EntryKanji } from './EntryKanji';
 import styles from './Related.module.css';
 import { RelatedArticleList } from './RelatedArticleList';
-import { ArticleListModalBody, RELATED_PREVIEW_ROWS } from './RelatedArticles';
+import { ArticleListModalBody, RELATED_ARTICLES_LOAD_MARGIN, RELATED_PREVIEW_ROWS } from './RelatedArticles';
 
 interface WordRelatedProps {
 	word: { id: number; word: string; kanjis: KanjiResource[] };
@@ -20,7 +21,8 @@ interface WordRelatedProps {
 export const WordRelated: React.FC<WordRelatedProps> = ({ word }) => {
 	const articleDialogRef = useRef<HTMLDialogElement | null>(null);
 	const articleModal = useModal(articleDialogRef, { id: 'word-articles-modal' });
-	const articles = useWordArticlePages(word.id);
+	const [articlesRef, articlesInView] = useInView<HTMLDivElement>({ rootMargin: RELATED_ARTICLES_LOAD_MARGIN });
+	const articles = useWordArticlePages(word.id, articlesInView);
 
 	return (
 		<div className={styles.sections}>
@@ -30,18 +32,20 @@ export const WordRelated: React.FC<WordRelatedProps> = ({ word }) => {
 				kanjis={word.kanjis}
 				emptyMessage="This word is written without kanji."
 			/>
-			<RelatedPreview
-				title="Articles with this word"
-				noun="articles"
-				total={articles.total}
-				isPending={articles.isPending}
-				isError={articles.isError}
-				isEmpty={articles.rows.length === 0}
-				emptyMessage="No articles use this word yet."
-				controller={articleModal}
-			>
-				<RelatedArticleList articles={articles.rows.slice(0, RELATED_PREVIEW_ROWS)} />
-			</RelatedPreview>
+			<div ref={articlesRef}>
+				<RelatedPreview
+					title="Articles with this word"
+					noun="articles"
+					total={articles.total}
+					isPending={articles.isPending}
+					isError={articles.isError}
+					isEmpty={articles.rows.length === 0}
+					emptyMessage="No articles use this word yet."
+					controller={articleModal}
+				>
+					<RelatedArticleList articles={articles.rows.slice(0, RELATED_PREVIEW_ROWS)} />
+				</RelatedPreview>
+			</div>
 			<RelatedListModal controller={articleModal} title="Articles with this word">
 				<ArticleListModalBody
 					filters={wordArticleFilters(word.id)}

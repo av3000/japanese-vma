@@ -11,6 +11,8 @@ export type ArticleListFilters = Omit<ArticleIndexParams, 'page'>;
 
 type UseInfiniteArticlesOptions = {
 	enabled?: boolean;
+	/** Set false for a list that shows no processing status, so it is never polled for one. */
+	pollProcessing?: boolean;
 	filters?: ArticleListFilters;
 };
 
@@ -21,7 +23,11 @@ export const getNextArticlesPageParam = (lastPage: ArticleListResource) =>
 
 export const getArticlesTotal = (pages: ArticleListResource[] | undefined) => pages?.[0]?.pagination.total ?? 0;
 
-export const useInfiniteArticles = ({ enabled = true, filters = {} }: UseInfiniteArticlesOptions = {}) => {
+export const useInfiniteArticles = ({
+	enabled = true,
+	pollProcessing = true,
+	filters = {},
+}: UseInfiniteArticlesOptions = {}) => {
 	// Polls while any loaded item is still processing and the socket is not connected (#251).
 	const refetchInterval = useProcessingRefetchInterval(listHasNonTerminalProcessing);
 
@@ -37,7 +43,7 @@ export const useInfiniteArticles = ({ enabled = true, filters = {} }: UseInfinit
 		initialPageParam: 1,
 		getNextPageParam: getNextArticlesPageParam,
 		enabled,
-		refetchInterval,
+		refetchInterval: pollProcessing ? refetchInterval : false,
 	});
 
 	const pages = query.data?.pages as ArticleListResource[] | undefined;

@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { parseApiError, type ApiError } from '@/api/apiError';
 import { articleKeys } from '@/api/articles/keys';
 import { applyProcessingStatus } from '@/api/articles/processingStatusCache';
+import { dashboardKeys } from '@/api/dashboard/keys';
 import { articleStore } from '@/api/generated/article/article';
 import type { ArticleCreatedResource } from '@/api/generated/model/articleCreatedResource';
 import type { StoreArticleRequest } from '@/api/generated/model/storeArticleRequest';
@@ -46,6 +47,8 @@ export default function ArticleCreatePage() {
 			// Every cached list variant (homepage, dashboard, discovery) must refetch so the new
 			// article shows up regardless of which one the user lands on next.
 			qc.invalidateQueries({ queryKey: articleKeys.lists() });
+			// The dashboard lists nothing while its article count is 0, so the count must not outlive this create.
+			qc.invalidateQueries({ queryKey: dashboardKeys.all });
 
 			navigate(`/articles/${uuid}`);
 		},

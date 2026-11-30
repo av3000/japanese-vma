@@ -11,6 +11,7 @@ import { renderDashboardRoute } from './dashboardTestRoute';
 import Dashboard, { dashboardCountsMeta } from './index';
 
 let articleFilters: Record<string, unknown> | undefined;
+let articleListEnabled: boolean | undefined;
 let catalogueFilters: Record<string, unknown> | undefined;
 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: vi.fn() }));
@@ -28,9 +29,11 @@ const emptyQuery = {
 };
 
 vi.mock('@/api/articles/hooks/useInfiniteArticles', () => ({
-	useInfiniteArticles: ({ filters }: { filters: Record<string, unknown> }) => {
+	useInfiniteArticles: ({ filters, enabled = true }: { filters: Record<string, unknown>; enabled?: boolean }) => {
 		articleFilters = filters;
-		return { articles: [], ...emptyQuery };
+		articleListEnabled = enabled;
+		// A disabled query with no data is pending, as in TanStack Query.
+		return { articles: [], ...emptyQuery, isPending: !enabled };
 	},
 }));
 
@@ -55,6 +58,7 @@ let route: Awaited<ReturnType<typeof renderDashboardRoute>> | undefined;
 beforeEach(() => {
 	vi.clearAllMocks();
 	articleFilters = undefined;
+	articleListEnabled = undefined;
 	catalogueFilters = undefined;
 	vi.mocked(useDashboardCounts).mockReturnValue({ data: { articles: 12, lists: 1, awaitingReview: 2 } } as never);
 });
@@ -88,6 +92,45 @@ describe('Dashboard route', () => {
 		expect(navLinks(container)).toEqual(['Articles', 'Lists']);
 		expect(articleFilters).toMatchObject({ author_uid: 'owner-uuid', per_page: 25 });
 		expect(articleFilters).not.toHaveProperty('statuses[]');
+	});
+
+	describe('the Articles tab list request follows the article count', () => {
+		it('sends none for an owner with no articles, and shows the empty panel at once', async () => {
+			signIn(owner);
+			vi.mocked(useDashboardCounts).mockReturnValue({
+				data: { articles: 0, lists: 1, awaitingReview: 0 },
+				isError: false,
+			} as never);
+			route = await renderDashboardRoute('/dashboard');
+
+			expect(articleListEnabled).toBe(false);
+			expect(route.view.container.textContent).toContain('You have no articles yet');
+			expect(route.view.container.querySelector('[aria-busy="true"]')).toBeNull();
+		});
+
+		it('waits for the count rather than racing it', async () => {
+			signIn(owner);
+			vi.mocked(useDashboardCounts).mockReturnValue({ data: undefined, isError: false } as never);
+			route = await renderDashboardRoute('/dashboard');
+
+			expect(articleListEnabled).toBe(false);
+			expect(route.view.container.textContent).not.toContain('You have no articles yet');
+		});
+
+		it('sends the list for an owner with articles', async () => {
+			signIn(owner);
+			route = await renderDashboardRoute('/dashboard');
+
+			expect(articleListEnabled).toBe(true);
+		});
+
+		it('still sends the list when the count failed, so the tab is not blocked by it', async () => {
+			signIn(owner);
+			vi.mocked(useDashboardCounts).mockReturnValue({ data: undefined, isError: true } as never);
+			route = await renderDashboardRoute('/dashboard');
+
+			expect(articleListEnabled).toBe(true);
+		});
 	});
 
 	it('shows a new user the empty panel with a way to start', async () => {

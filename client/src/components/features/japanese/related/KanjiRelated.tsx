@@ -13,10 +13,11 @@ import {
 } from '@/components/features/japanese/dictionaryList';
 import { SentenceTable } from '@/components/features/japanese/sentence/SentenceTable';
 import { WordTable } from '@/components/features/japanese/word/WordTable';
+import { useInView } from '@/hooks/useInView';
 import { useModal } from '@/hooks/useModal';
 import styles from './Related.module.css';
 import { RelatedArticleList } from './RelatedArticleList';
-import { ArticleListModalBody, RELATED_PREVIEW_ROWS } from './RelatedArticles';
+import { ArticleListModalBody, RELATED_ARTICLES_LOAD_MARGIN, RELATED_PREVIEW_ROWS } from './RelatedArticles';
 
 interface KanjiRelatedProps {
 	kanji: { id: number; uuid: string; character: string };
@@ -96,7 +97,9 @@ export const KanjiRelated: React.FC<KanjiRelatedProps> = ({ kanji, showSave }) =
 
 	const words = useKanjiWordPages(kanji.uuid);
 	const sentences = useKanjiSentencePages(kanji.uuid);
-	const articles = useKanjiArticlePages(kanji.id);
+	// Words and sentences are the page's main material; articles are asked for when their section nears the screen.
+	const [articlesRef, articlesInView] = useInView<HTMLDivElement>({ rootMargin: RELATED_ARTICLES_LOAD_MARGIN });
+	const articles = useKanjiArticlePages(kanji.id, articlesInView);
 	const writeWordSaveState = useWordSaveStateWriter(kanji.uuid);
 
 	const wordsTitle = `Words with ${kanji.character}`;
@@ -139,18 +142,20 @@ export const KanjiRelated: React.FC<KanjiRelatedProps> = ({ kanji, showSave }) =
 				/>
 			</RelatedPreview>
 
-			<RelatedPreview
-				title={articlesTitle}
-				noun="articles"
-				total={articles.total}
-				isPending={articles.isPending}
-				isError={articles.isError}
-				isEmpty={articles.rows.length === 0}
-				emptyMessage="No articles use this kanji yet."
-				controller={articleModal}
-			>
-				<RelatedArticleList articles={articles.rows.slice(0, RELATED_PREVIEW_ROWS)} />
-			</RelatedPreview>
+			<div ref={articlesRef}>
+				<RelatedPreview
+					title={articlesTitle}
+					noun="articles"
+					total={articles.total}
+					isPending={articles.isPending}
+					isError={articles.isError}
+					isEmpty={articles.rows.length === 0}
+					emptyMessage="No articles use this kanji yet."
+					controller={articleModal}
+				>
+					<RelatedArticleList articles={articles.rows.slice(0, RELATED_PREVIEW_ROWS)} />
+				</RelatedPreview>
+			</div>
 
 			<RelatedListModal controller={wordModal} title={wordsTitle}>
 				<WordListModalBody kanjiUuid={kanji.uuid} showSave={showSave} />

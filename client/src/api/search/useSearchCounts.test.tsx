@@ -65,6 +65,28 @@ describe('useSearchCounts', () => {
 		expect(latest.counts).toBeNull();
 	});
 
+	it('asks nothing for one character, even a kanji, and shows no counts', async () => {
+		vi.mocked(searchCountsIndex).mockResolvedValue({ q: 'a', ...COUNTS });
+
+		await mount(' a ');
+		expect(searchCountsIndex).not.toHaveBeenCalled();
+		expect(latest.counts).toBeNull();
+		await view.unmount();
+
+		await mount('水');
+		expect(searchCountsIndex).not.toHaveBeenCalled();
+		expect(latest.counts).toBeNull();
+	});
+
+	it('asks from two characters on', async () => {
+		vi.mocked(searchCountsIndex).mockResolvedValue({ q: 'ab', ...COUNTS });
+
+		await mount('ab');
+
+		expect(searchCountsIndex).toHaveBeenCalledTimes(1);
+		expect(latest.counts).toEqual(COUNTS);
+	});
+
 	it('waits while a stored session restores, so the viewer is known before anything is cached', async () => {
 		auth.isLoading = true;
 		vi.mocked(searchCountsIndex).mockResolvedValue({ q: 'water', ...COUNTS });

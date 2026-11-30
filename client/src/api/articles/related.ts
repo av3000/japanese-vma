@@ -40,10 +40,10 @@ export const useRelatedArticlePages = (filters: RelatedArticleFilters, enabled =
 		enabled,
 	});
 
-/** The articles that use a kanji, a numbered page (20) at a time. */
-export const useKanjiArticlePages = (kanjiId: number | undefined) =>
-	useRelatedArticlePages(kanjiArticleFilters(kanjiId ?? 0), kanjiId !== undefined);
+/** The articles that use a kanji, a numbered page (20) at a time. `enabled` false holds the request back until they are needed. */
+export const useKanjiArticlePages = (kanjiId: number | undefined, enabled = true) =>
+	useRelatedArticlePages(kanjiArticleFilters(kanjiId ?? 0), kanjiId !== undefined && enabled);
 
-/** The articles that use a word, a numbered page (20) at a time. */
-export const useWordArticlePages = (wordId: number | undefined) =>
-	useRelatedArticlePages(wordArticleFilters(wordId ?? 0), wordId !== undefined);
+/** The articles that use a word, a numbered page (20) at a time. `enabled` false holds the request back until they are needed. */
+export const useWordArticlePages = (wordId: number | undefined, enabled = true) =>
+	useRelatedArticlePages(wordArticleFilters(wordId ?? 0), wordId !== undefined && enabled);
