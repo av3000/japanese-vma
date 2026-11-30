@@ -57,6 +57,14 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Send each query's text and parameters to Postgres in one message (PQexecParams)
+            // instead of a prepare round trip followed by an execute round trip. The server still
+            // binds the parameters. DB_DISABLE_PREPARES=false switches it off. The constant exists
+            // only when pdo_pgsql is loaded, so it is added conditionally; further driver options
+            // go on the end with `+`, because a spread would renumber the integer keys.
+            'options' => (env('DB_DISABLE_PREPARES', true) && defined('PDO::PGSQL_ATTR_DISABLE_PREPARES'))
+                ? [PDO::PGSQL_ATTR_DISABLE_PREPARES => true]
+                : [],
         ],
 
         // The health check's own connection to the same database, with a connect timeout inside
