@@ -11,7 +11,12 @@ import { sentenceIndex } from '@/api/generated/sentence/sentence';
 import { wordIndex } from '@/api/generated/word/word';
 import { repeatRows } from '@/components/shared/DataTable/DataTable.fixtures';
 import { submitForm, typeInto } from '@/test/formEvents';
-import { installFakeIntersectionObserver, removeFakeIntersectionObserver, reveal } from '@/test/intersectionObserver';
+import {
+	FakeIntersectionObserver,
+	installFakeIntersectionObserver,
+	removeFakeIntersectionObserver,
+	reveal,
+} from '@/test/intersectionObserver';
 import { renderWithAct } from '@/test/renderWithAct';
 import { EntryKanji, KanjiRelated, RadicalKanji, RELATED_PREVIEW_ROWS, WordRelated } from './';
 import {
@@ -396,6 +401,20 @@ describe('dictionary related sections', () => {
 
 			await vi.waitFor(() => expect(button(container, 'See all 2 articles')).toBeDefined());
 			expect(articleIndex).toHaveBeenCalledTimes(1);
+
+			await unmount();
+		});
+
+		it('starts loading about a screen before the section is reached', async () => {
+			vi.mocked(articleIndex).mockImplementation(serve(articleRows, 2) as never);
+
+			const { unmount } = await render(
+				<WordRelated word={{ ...wordManyKanji, kanjis: wordManyKanji.kanjis ?? [] }} />,
+			);
+
+			expect(FakeIntersectionObserver.instances.map((observer) => observer.options?.rootMargin)).toContain(
+				'600px',
+			);
 
 			await unmount();
 		});
