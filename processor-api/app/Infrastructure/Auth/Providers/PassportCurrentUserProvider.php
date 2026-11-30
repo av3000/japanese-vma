@@ -14,10 +14,19 @@ use App\Domain\Users\Models\User as DomainUser;
 use App\Infrastructure\Persistence\Models\User as PersistenceUser;
 use App\Infrastructure\Persistence\Repositories\UserMapper;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use LogicException;
 
 final class PassportCurrentUserProvider implements CurrentUserProviderInterface
 {
+    /**
+     * How long a user's admin flag is served from the cache. A role change made while a user is
+     * active therefore reaches their next request within this many seconds.
+     */
+    public const ADMIN_FLAG_CACHE_SECONDS = 30;
+
+    private const ADMIN_FLAG_CACHE_KEY_PREFIX = 'auth.is-admin.';
+
     private bool $principalResolved = false;
 
     private ?PersistenceUser $principal = null;
@@ -112,6 +121,10 @@ final class PassportCurrentUserProvider implements CurrentUserProviderInterface
             );
         }
 
-        return $user->hasRole(UserRole::ADMIN->value);
+        return Cache::remember(
+            self::ADMIN_FLAG_CACHE_KEY_PREFIX.$user->getKey(),
+            self::ADMIN_FLAG_CACHE_SECONDS,
+            static fn (): bool => $user->hasRole(UserRole::ADMIN->value),
+        );
     }
 }
