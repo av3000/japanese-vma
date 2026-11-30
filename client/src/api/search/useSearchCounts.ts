@@ -10,11 +10,17 @@ export type SearchCounts = Omit<SearchCountsResource, 'q'>;
 const STALE_TIME_MS = 60_000;
 
 /**
- * Shortest query that is worth a request. One character is still being typed, and the counts for
- * it are the least useful (and most expensive) the endpoint answers; the Header falls back to
- * detecting the scope from the text. Matches the Articles list's own minimum search length.
+ * Shortest query that is worth a request. A Latin letter or a kana is still being typed, and the
+ * counts for it are the least useful (and most expensive) the endpoint answers; the Header falls
+ * back to detecting the scope from the text. Matches the Articles list's own minimum search length.
  */
 export const SEARCH_COUNTS_MIN_LENGTH = 2;
+
+/** One kanji is a whole dictionary search (食, 学), so it is asked for even though it is one character. */
+const SINGLE_KANJI = /^\p{Script=Han}$/u;
+
+export const isCountableQuery = (keyword: string): boolean =>
+	keyword.length >= SEARCH_COUNTS_MIN_LENGTH || SINGLE_KANJI.test(keyword);
 
 /**
  * The article count depends on who asks (guest, owner, admin), so the viewer is part of the key:
@@ -27,8 +33,8 @@ export const searchCountsKeys = {
 
 /**
  * Per-scope hit counts for the Header search. Pass the debounced query; nothing is fetched for
- * one shorter than `SEARCH_COUNTS_MIN_LENGTH`. The keyword is in the query key, so the counts returned are always the ones asked
- * for this keyword. Failures are not retried: the next keystroke asks again, and the caller falls
+ * a single Latin letter or kana (see `isCountableQuery`). The keyword is in the query key, so the
+ * counts returned are always the ones asked for this keyword. Failures are not retried: the next keystroke asks again, and the caller falls
  * back to detection meanwhile.
  *
  * Nothing is fetched while a stored session restores: the request would already carry the token,
@@ -37,7 +43,7 @@ export const searchCountsKeys = {
 export const useSearchCounts = (query: string): { counts: SearchCounts | null } => {
 	const { user, isLoading: isRestoringSession } = useAuth();
 	const keyword = query.trim();
-	const isLongEnough = keyword.length >= SEARCH_COUNTS_MIN_LENGTH;
+	const isLongEnough = isCountableQuery(keyword);
 	const viewerUuid = user?.uuid ?? null;
 
 	const { data } = useQuery({

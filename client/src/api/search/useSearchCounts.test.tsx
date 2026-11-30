@@ -65,17 +65,26 @@ describe('useSearchCounts', () => {
 		expect(latest.counts).toBeNull();
 	});
 
-	it('asks nothing for one character, even a kanji, and shows no counts', async () => {
-		vi.mocked(searchCountsIndex).mockResolvedValue({ q: 'a', ...COUNTS });
+	it.each([' a ', 'あ', 'ア'])(
+		'asks nothing for one Latin letter or kana (%j), and shows no counts',
+		async (query) => {
+			vi.mocked(searchCountsIndex).mockResolvedValue({ q: 'a', ...COUNTS });
 
-		await mount(' a ');
-		expect(searchCountsIndex).not.toHaveBeenCalled();
-		expect(latest.counts).toBeNull();
-		await view.unmount();
+			await mount(query);
 
-		await mount('水');
-		expect(searchCountsIndex).not.toHaveBeenCalled();
-		expect(latest.counts).toBeNull();
+			expect(searchCountsIndex).not.toHaveBeenCalled();
+			expect(latest.counts).toBeNull();
+		},
+	);
+
+	it.each(['水', ' 食 ', '𠮟'])('asks for a single kanji (%j): it is a whole dictionary search', async (query) => {
+		vi.mocked(searchCountsIndex).mockResolvedValue({ q: query.trim(), ...COUNTS });
+
+		await mount(query);
+
+		expect(searchCountsIndex).toHaveBeenCalledTimes(1);
+		expect(searchCountsIndex).toHaveBeenCalledWith({ q: query.trim() }, undefined, expect.any(AbortSignal));
+		expect(latest.counts).toEqual(COUNTS);
 	});
 
 	it('asks from two characters on', async () => {

@@ -65,6 +65,27 @@ describe('HeaderSearch requests', () => {
 		expect(searchCountsIndex).not.toHaveBeenCalled();
 	});
 
+	it('sends one hit-count request for a single kanji, after the 300 ms debounce', async () => {
+		await mount();
+
+		typeInto(input(), '食');
+		await act(() => vi.advanceTimersByTimeAsync(299));
+		expect(searchCountsIndex).not.toHaveBeenCalled();
+
+		await act(() => vi.advanceTimersByTimeAsync(1));
+		expect(searchCountsIndex).toHaveBeenCalledTimes(1);
+		expect(searchCountsIndex).toHaveBeenCalledWith({ q: '食' }, undefined, expect.any(AbortSignal));
+	});
+
+	it('sends no hit-count request for a single kana', async () => {
+		await mount();
+
+		typeInto(input(), 'あ');
+		await debounce();
+
+		expect(searchCountsIndex).not.toHaveBeenCalled();
+	});
+
 	it('sends one hit-count request for two characters, after the 300 ms debounce', async () => {
 		await mount();
 
