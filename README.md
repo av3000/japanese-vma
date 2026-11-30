@@ -49,8 +49,9 @@ Every HTTP contract lives in `processor-api/routes/api_v1.php`. `processor-api/r
 
 ### Deployment And Runtime
 
-- Frontend verification and deploy flow lives in `.github/workflows/frontend-ci.yml`.
-- Backend image build, release, and verification flow lives in `.github/workflows/backend-ci.yml`; manual production tasks live in `.github/workflows/backend-operations.yml`.
+- Pull request and `develop` checks: `Backend checks` (`.github/workflows/backend-ci.yml`) and `Frontend checks` (`.github/workflows/frontend-ci.yml`).
+- Production deploys on a push to `master`: `Deploy backend` (`.github/workflows/backend-deploy.yml`) and `Deploy frontend` (`.github/workflows/frontend-deploy.yml`). Each deploy is listed on GitHub's Deployments page under `production-backend` or `production-frontend`.
+- Manual production tasks: `Backend production tasks` (`.github/workflows/backend-operations.yml`).
 - The live backend web service runs on Render from the GHCR image.
 - Production queue workers run separately via Docker Compose; no production worker host is deployed yet (#709).
 - Upstash Redis coordinates queue and cache behavior in production.

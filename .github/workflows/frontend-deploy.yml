@@ -1,0 +1,60 @@
+name: Deploy frontend
+
+# Deploys the frontend to production. It runs on every release (a push to the default branch that
+# changes the client or the API contract it is generated from), and can be started by hand from
+# the Actions tab to redeploy the current default branch. It builds and smoke-tests the image,
+# pushes it to GHCR as `sha-<commit>` and `:latest`, then triggers Render, which pulls `:latest`.
+# The checks are not re-run: the release pull request into the default branch ran them on the same
+# merged tree. Each deploy is listed on the Deployments page under `production-frontend`.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "client/**"
+      - "processor-api/api.json"
+      - ".github/workflows/frontend-deploy.yml"
+      - ".github/workflows/frontend-image.yml"
+  workflow_dispatch:
+
+# A running deploy is never cancelled, so it is not stopped between publishing the image and
+# triggering Render.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# The Render deploy hook is read from `secrets.RENDER_DEPLOY_HOOK_URL` and passed through `env:`,
+# so it is masked in run logs.
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Production image
+    # A manual run from another branch would publish an image for code that was never released.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/frontend-image.yml
+    with:
+      publish: true
+    secrets: inherit
+
+  deploy-production:
+    name: Deploy production frontend
+    needs: image
+    runs-on: ubuntu-latest
+    environment:
+      name: production-frontend
+      url: https://japanese-vma-client-latest.onrender.com
+    steps:
+      - name: Trigger Render deploy
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL secret is required."
+            exit 1
+          fi
+
+          curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}

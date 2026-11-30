@@ -1,4 +1,4 @@
-name: Backend operations
+name: Backend production tasks
 
 on:
   workflow_dispatch:

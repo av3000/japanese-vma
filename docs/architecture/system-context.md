@@ -70,8 +70,8 @@ flowchart LR
 
 ### Verified configuration; live state not inspected
 
-- `.github/workflows/frontend-ci.yml` defines frontend verification and deployment.
-- `.github/workflows/backend-ci.yml` defines backend image creation, the gated release migration, the Render deployment trigger and live verification; `.github/workflows/backend-operations.yml` defines the manual production tasks.
+- `.github/workflows/frontend-ci.yml` and `.github/workflows/backend-ci.yml` define the pull request and `develop` checks.
+- `.github/workflows/frontend-deploy.yml` defines the frontend deploy; `.github/workflows/backend-deploy.yml` defines the backend deploy: the gated release migration, the Render deployment trigger and live verification. `frontend-image.yml` and `backend-image.yml` build and smoke-test the images for both. `.github/workflows/backend-operations.yml` defines the manual production tasks.
 - Production guidance identifies Upstash Redis as the shared queue/cache backend.
 
 ### Inferred trust boundaries

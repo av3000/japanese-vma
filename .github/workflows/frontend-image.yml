@@ -1,0 +1,170 @@
+name: Frontend image
+
+# Builds the production frontend image once and smoke-tests it. `Frontend checks` calls it on pull
+# requests that change how the image is built, without publishing. `Deploy frontend` calls it with
+# `publish: true`, which uploads that same tested image to GHCR as `sha-<commit>` and `:latest`, so
+# production gets exactly what passed the smoke test.
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: Build with production settings, push the tested image to GHCR, and save the caches.
+        required: false
+        default: false
+        type: boolean
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/japanese-vma-client
+  SMOKE_IMAGE: japanese-vma-client:${{ github.sha }}
+
+jobs:
+  image:
+    name: Build and smoke test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Ensure build variable exists
+        run: |
+          if [ -z "${{ vars.CLIENT_VITE_API_URL }}" ]; then
+            echo "CLIENT_VITE_API_URL repository variable is required."
+            exit 1
+          fi
+
+      - name: Ensure production frontend variables exist
+        if: inputs.publish
+        run: |
+          if [ -z "${{ vars.VITE_SENTRY_DSN }}" ]; then
+            echo "VITE_SENTRY_DSN repository variable is required."
+            exit 1
+          fi
+
+          # The Reverb settings are optional. Without them the browser never opens a socket and
+          # the UI keeps itself current by polling, so the release goes ahead and the run shows a
+          # warning instead of failing.
+          if [ -z "$VITE_REVERB_APP_KEY" ] || [ -z "$VITE_REVERB_HOST" ]; then
+            echo "::warning title=Reverb not configured::VITE_REVERB_APP_KEY or VITE_REVERB_HOST is not set, so this production build updates processing status by polling only."
+          fi
+
+          # Checked before anything is published, so a missing hook does not leave `:latest`
+          # moved without a deploy.
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL secret is required."
+            exit 1
+          fi
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
+          VITE_REVERB_HOST: ${{ vars.VITE_REVERB_HOST }}
+
+      # The Docker build context needs the generated API client, which is gitignored, so Orval
+      # runs here first.
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: client/.nvmrc
+
+      - name: Restore node_modules
+        id: node-modules-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: client/node_modules
+          key: node-modules-${{ runner.os }}-node${{ steps.setup-node.outputs.node-version }}-${{ hashFiles('client/package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.node-modules-cache.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
+      # Published builds run on the default branch, whose caches every branch can restore.
+      - name: Save node_modules
+        if: inputs.publish && steps.node-modules-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: client/node_modules
+          key: ${{ steps.node-modules-cache.outputs.cache-primary-key }}
+
+      - name: Generate Orval client
+        run: npm run orval:file
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # `load: true` puts the image in the local daemon for the smoke test. When publishing, that
+      # same image is then tagged and pushed, so the image that passed the smoke test is the one
+      # that ships. The Dockerfile copies package*.json before `RUN npm ci` and the source after
+      # it, so source-only changes keep the install layer. Layers are written to the GitHub
+      # Actions cache on published builds only.
+      - name: Build production image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./client
+          file: ./client/.docker/Dockerfile.production
+          push: false
+          load: true
+          tags: ${{ env.SMOKE_IMAGE }}
+          build-args: |
+            VITE_API_URL=${{ vars.CLIENT_VITE_API_URL }}
+            VITE_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
+            VITE_SENTRY_ENVIRONMENT=${{ inputs.publish && 'production' || 'ci' }}
+            VITE_SENTRY_RELEASE=${{ github.sha }}
+            VITE_REVERB_APP_KEY=${{ vars.VITE_REVERB_APP_KEY }}
+            VITE_REVERB_HOST=${{ vars.VITE_REVERB_HOST }}
+            VITE_REVERB_PORT=${{ vars.VITE_REVERB_PORT || '443' }}
+            VITE_REVERB_SCHEME=${{ vars.VITE_REVERB_SCHEME || 'https' }}
+          cache-from: type=gha,scope=frontend
+          cache-to: ${{ inputs.publish && 'type=gha,mode=max,scope=frontend' || '' }}
+
+      # Proves the nginx template starts on $PORT, the build output is served, and the SPA
+      # fallback answers a deep link with index.html instead of a 404.
+      - name: Smoke test production image
+        run: |
+          docker rm -f japanese-vma-client-smoke >/dev/null 2>&1 || true
+          trap 'docker rm -f japanese-vma-client-smoke >/dev/null 2>&1 || true' EXIT
+
+          docker run -d --name japanese-vma-client-smoke -e PORT=8080 -p 18080:8080 "$SMOKE_IMAGE"
+
+          for attempt in $(seq 1 30); do
+            root_status="$(curl -s -o smoke-root.html -w "%{http_code}" http://127.0.0.1:18080/ || true)"
+
+            if [ "$root_status" = "200" ] && grep -q 'id="root"' smoke-root.html; then
+              break
+            fi
+
+            if [ "$attempt" -eq 30 ]; then
+              docker logs japanese-vma-client-smoke || true
+              [ -f smoke-root.html ] && cat smoke-root.html
+              exit 1
+            fi
+
+            sleep 2
+          done
+
+          nested_status="$(curl -s -o smoke-route.html -w "%{http_code}" http://127.0.0.1:18080/articles/test || true)"
+
+          if [ "$nested_status" != "200" ] || ! grep -q 'id="root"' smoke-route.html; then
+            docker logs japanese-vma-client-smoke || true
+            [ -f smoke-route.html ] && cat smoke-route.html
+            exit 1
+          fi
+
+      - name: Log in to GHCR
+        if: inputs.publish
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push frontend image
+        if: inputs.publish
+        run: |
+          for tag in "sha-$GITHUB_SHA" latest; do
+            docker tag "$SMOKE_IMAGE" "$REGISTRY/$IMAGE_NAME:$tag"
+            docker push "$REGISTRY/$IMAGE_NAME:$tag"
+          done

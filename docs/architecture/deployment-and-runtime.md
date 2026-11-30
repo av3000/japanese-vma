@@ -11,9 +11,10 @@ The production topology is intentionally cross-system:
 
 | Concern | Configured owner |
 |---|---|
-| Frontend verification and deploy | GitHub Actions |
-| Backend image build and orchestration | GitHub Actions (`backend-ci.yml`), image in GHCR |
-| One-off production tasks (migrate, data import, Passport client) | GitHub Actions (`backend-operations.yml`), `production` environment |
+| Pull request and `develop` checks | GitHub Actions: `Backend checks` (`backend-ci.yml`), `Frontend checks` (`frontend-ci.yml`) |
+| Frontend deploy | GitHub Actions: `Deploy frontend` (`frontend-deploy.yml`), image in GHCR, `production-frontend` environment |
+| Backend deploy and orchestration | GitHub Actions: `Deploy backend` (`backend-deploy.yml`), image in GHCR, `production-backend` environment |
+| One-off production tasks (migrate, data import, Passport client) | GitHub Actions: `Backend production tasks` (`backend-operations.yml`), `production` environment |
 | Backend web service | Render, pulling `ghcr.io/av3000/japanese-vma-processor-api` |
 | Real-time transport (Laravel Reverb) | Render, always-on web service `japanese-vma-reverb` running the backend image with `php artisan reverb:start --host=0.0.0.0 --port=$PORT` (ADR 0002) |
 | Queue worker | Docker Compose (`processor-api/.deploy/worker/`); no production host deployed yet (#709) |
@@ -72,7 +73,9 @@ In production `allowed_origins` defaults to an empty list, so a Reverb service w
 
 ## Deployment Ordering
 
-The backend release runs: image build and smoke test, push to GHCR under the commit tag, migrations (only when migrations, seeders or the permission catalogue changed since the last successful release, and only after a reviewer of the `production` environment approves), moving `:latest` to the new image, the Render web deploy, then verification. A failed or rejected migration stops the release before `:latest` moves, so new web code never runs against an unmigrated schema, and the next release runs the migrations it left behind.
+Each app deploys from its own workflow, and every deploy is listed on GitHub's Deployments page under `production-frontend` or `production-backend`. Both deploy workflows can also be started by hand from the Actions tab to redeploy the current `master`. The production image build and smoke test are defined once per app (`backend-image.yml`, `frontend-image.yml`) and shared by the checks and the deploy, so the image that ships is the one that passed.
+
+The backend release runs: image build and smoke test, push to GHCR under the commit tag, migrations (only when migrations, seeders or the permission catalogue changed since the last successful `Deploy backend` run, and only after a reviewer of the `production` environment approves), moving `:latest` to the new image, the Render web deploy, then verification. A failed or rejected migration stops the release before `:latest` moves, so new web code never runs against an unmigrated schema, and the next release runs the migrations it left behind.
 
 No production worker is deployed yet, so nothing consumes the production queue. When it is (#709), the worker must be deployed and verified before the web deploy, so new web code never enqueues jobs that no compatible worker can run.
 
@@ -127,7 +130,7 @@ Repository evidence supports these checks:
 - frontend typecheck, tests, and build through commands in `client/package.json`;
 - backend health and route inspection through the Laravel container;
 - backend feature tests through the dedicated Docker test lane;
-- backend image smoke test and live verification through `backend-ci.yml`;
+- backend image smoke test and live verification through `backend-image.yml` and `backend-deploy.yml`;
 - worker behaviour through backend operational command tests.
 
 Provider-level verification remains an operational action. A documentation review cannot confirm:
@@ -150,7 +153,11 @@ Provider-level verification remains an operational action. A documentation revie
 
 - `AGENTS.md`
 - `.github/workflows/frontend-ci.yml`
+- `.github/workflows/frontend-image.yml`
+- `.github/workflows/frontend-deploy.yml`
 - `.github/workflows/backend-ci.yml`
+- `.github/workflows/backend-image.yml`
+- `.github/workflows/backend-deploy.yml`
 - `.github/workflows/backend-operations.yml`
 - `processor-api/docker-compose.yml`
 - `client/docker-compose.yml`
