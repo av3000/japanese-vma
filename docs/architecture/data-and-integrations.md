@@ -64,7 +64,7 @@ This polymorphic boundary requires careful validation: numeric IDs, UUIDs, and o
 
 | Integration | Repository evidence | Verification state |
 |---|---|---|
-| GitHub Actions | `.github/workflows/frontend-ci.yml`, `backend-ci.yml`, `backend-operations.yml` | Configuration verified |
+| GitHub Actions | `.github/workflows/frontend-ci.yml`, `frontend-image.yml`, `frontend-deploy.yml`, `backend-ci.yml`, `backend-image.yml`, `backend-deploy.yml`, `backend-operations.yml` | Configuration verified |
 | GHCR | Image names in the workflows | Configuration verified; package visibility open |
 | Render | Pipeline and repository guidance | Configuration verified; provider state open |
 | Worker host | `processor-api/.deploy/worker/` | No production host deployed yet (#709) |
