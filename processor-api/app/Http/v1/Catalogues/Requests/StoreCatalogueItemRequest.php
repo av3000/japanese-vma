@@ -8,7 +8,7 @@ class StoreCatalogueItemRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return auth('api')->check();
+        return auth()->check();
     }
 
     public function rules(): array

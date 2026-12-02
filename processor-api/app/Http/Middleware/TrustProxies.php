@@ -8,13 +8,15 @@ use Illuminate\Http\Request;
 class TrustProxies extends Middleware
 {
     /**
-     * The trusted proxies for this application.
+     * The direct caller is always trusted, plus the configured extra ranges (the frontend nginx's
+     * egress addresses), so the client address is the entry before the last trusted proxy.
      *
-     * @var array|string
+     * @return array<int, string>
      */
-    // Render (and most PaaS) sits behind one or more proxies / load balancers.
-    // Trust forwarded headers so Laravel can correctly detect HTTPS and generate https:// asset URLs.
-    protected $proxies = '*';
+    protected function proxies()
+    {
+        return ['REMOTE_ADDR', ...config('trustedproxy.proxies_extra', [])];
+    }
 
     /**
      * The headers that should be used to detect proxies.
@@ -22,9 +24,9 @@ class TrustProxies extends Middleware
      * @var int
      */
     protected $headers =
-    Request::HEADER_X_FORWARDED_FOR |
-    Request::HEADER_X_FORWARDED_HOST |
-    Request::HEADER_X_FORWARDED_PORT |
-    Request::HEADER_X_FORWARDED_PROTO |
-    Request::HEADER_X_FORWARDED_AWS_ELB;
+        Request::HEADER_X_FORWARDED_FOR |
+        Request::HEADER_X_FORWARDED_HOST |
+        Request::HEADER_X_FORWARDED_PORT |
+        Request::HEADER_X_FORWARDED_PROTO |
+        Request::HEADER_X_FORWARDED_AWS_ELB;
 }

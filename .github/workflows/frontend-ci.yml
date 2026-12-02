@@ -52,13 +52,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Ensure frontend build variable exists
+      - name: Check real-time transport variables
         run: |
-          if [ -z "${{ vars.CLIENT_VITE_API_URL }}" ]; then
-            echo "CLIENT_VITE_API_URL repository variable is required."
-            exit 1
-          fi
-
           # Real-time transport variables (ADR 0002, #262) are NOT required here. These checks
           # run on every pull request, and the Reverb service does not exist yet (#331), so
           # demanding them would block unrelated work. The release build refuses to run without
@@ -91,7 +86,6 @@ jobs:
 
       - name: Typecheck
         env:
-          VITE_API_URL: ${{ vars.CLIENT_VITE_API_URL }}
           VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
           VITE_REVERB_HOST: ${{ vars.VITE_REVERB_HOST }}
           VITE_REVERB_PORT: ${{ vars.VITE_REVERB_PORT || '443' }}
@@ -115,7 +109,6 @@ jobs:
       # ESLint during it, so this step is also where frontend lint is enforced.
       - name: Build
         env:
-          VITE_API_URL: ${{ vars.CLIENT_VITE_API_URL }}
           VITE_SENTRY_ENVIRONMENT: ci
           VITE_SENTRY_RELEASE: ${{ github.sha }}
           VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}

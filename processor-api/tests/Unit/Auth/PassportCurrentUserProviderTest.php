@@ -17,10 +17,9 @@ final class PassportCurrentUserProviderTest extends TestCase
     public function test_it_returns_null_context_for_an_anonymous_request(): void
     {
         $request = $this->createMock(Request::class);
-        $request->expects($this->once())
+        $request->expects($this->exactly(2))
             ->method('user')
-            ->with('api')
-            ->willReturn(null);
+            ->willReturnMap([['sanctum', null], ['api', null]]);
 
         $adapter = new PassportCurrentUserProvider($request, new UserMapper);
 
@@ -35,10 +34,9 @@ final class PassportCurrentUserProviderTest extends TestCase
         $user->setRelation('roles', collect([$this->role('admin')]));
 
         $request = $this->createMock(Request::class);
-        $request->expects($this->once())
+        $request->expects($this->exactly(2))
             ->method('user')
-            ->with('api')
-            ->willReturn($user);
+            ->willReturnMap([['sanctum', null], ['api', $user]]);
 
         $adapter = new PassportCurrentUserProvider($request, new UserMapper);
 
@@ -58,10 +56,9 @@ final class PassportCurrentUserProviderTest extends TestCase
         $user->setRelation('roles', collect([$this->role('common')]));
 
         $request = $this->createMock(Request::class);
-        $request->expects($this->once())
+        $request->expects($this->exactly(2))
             ->method('user')
-            ->with('api')
-            ->willReturn($user);
+            ->willReturnMap([['sanctum', null], ['api', $user]]);
 
         $adapter = new PassportCurrentUserProvider($request, new UserMapper);
 
@@ -73,6 +70,23 @@ final class PassportCurrentUserProviderTest extends TestCase
         self::assertSame('current@example.com', $firstUser?->getEmail()->value());
     }
 
+    public function test_it_prefers_the_website_session_user_and_has_no_access_token_for_it(): void
+    {
+        $user = $this->persistenceUser();
+        $user->setRelation('roles', collect([$this->role('common')]));
+
+        $request = $this->createMock(Request::class);
+        $request->expects($this->once())
+            ->method('user')
+            ->with('sanctum')
+            ->willReturn($user);
+
+        $adapter = new PassportCurrentUserProvider($request, new UserMapper);
+
+        self::assertSame(123, $adapter->currentAuthenticatedUser()?->id->value());
+        self::assertNull($adapter->currentAccessTokenId());
+    }
+
     public function test_it_returns_the_current_passport_access_token_id(): void
     {
         $token = new Token;
@@ -82,10 +96,9 @@ final class PassportCurrentUserProviderTest extends TestCase
         $user->expects($this->once())->method('token')->willReturn($token);
 
         $request = $this->createMock(Request::class);
-        $request->expects($this->once())
+        $request->expects($this->exactly(2))
             ->method('user')
-            ->with('api')
-            ->willReturn($user);
+            ->willReturnMap([['sanctum', null], ['api', $user]]);
 
         $adapter = new PassportCurrentUserProvider($request, new UserMapper);
 

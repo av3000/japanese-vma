@@ -65,7 +65,7 @@ class UpdateArticleRequestTest extends TestCase
         $request->setContainer($this->app);
         $request->setRedirector($this->app->make('redirect'));
 
-        auth('api')->setUser(new User);
+        auth()->setUser(new User);
 
         return $request;
     }

@@ -113,10 +113,10 @@ final class PassportCurrentUserProvider implements CurrentUserProviderInterface
         }
 
         $this->principalResolved = true;
-        $principal = $this->request->user('api');
+        $principal = $this->request->user('sanctum') ?? $this->request->user('api');
 
         if ($principal !== null && ! $principal instanceof PersistenceUser) {
-            throw new LogicException('The api guard must resolve a persistence User.');
+            throw new LogicException('The sanctum and api guards must resolve a persistence User.');
         }
 
         return $this->principal = $principal;

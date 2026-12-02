@@ -29,13 +29,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Ensure build variable exists
-        run: |
-          if [ -z "${{ vars.CLIENT_VITE_API_URL }}" ]; then
-            echo "CLIENT_VITE_API_URL repository variable is required."
-            exit 1
-          fi
-
       - name: Ensure production frontend variables exist
         if: inputs.publish
         run: |
@@ -109,7 +102,6 @@ jobs:
           load: true
           tags: ${{ env.SMOKE_IMAGE }}
           build-args: |
-            VITE_API_URL=${{ vars.CLIENT_VITE_API_URL }}
             VITE_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
             VITE_SENTRY_ENVIRONMENT=${{ inputs.publish && 'production' || 'ci' }}
             VITE_SENTRY_RELEASE=${{ github.sha }}
@@ -120,14 +112,26 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: ${{ inputs.publish && 'type=gha,mode=max,scope=frontend' || '' }}
 
-      # Proves the nginx template starts on $PORT, the build output is served, and the SPA
-      # fallback answers a deep link with index.html instead of a 404.
+      # Proves the nginx template starts on $PORT, the build output is served, the SPA fallback
+      # answers a deep link with index.html instead of a 404, /api is forwarded to the upstream
+      # (a stub that answers /api/health), and an image started without API_UPSTREAM refuses to
+      # run instead of serving a site whose API calls all fail.
       - name: Smoke test production image
         run: |
-          docker rm -f japanese-vma-client-smoke >/dev/null 2>&1 || true
-          trap 'docker rm -f japanese-vma-client-smoke >/dev/null 2>&1 || true' EXIT
+          cleanup() {
+            docker rm -f japanese-vma-client-smoke japanese-vma-api-stub >/dev/null 2>&1 || true
+            docker network rm smoke-net >/dev/null 2>&1 || true
+          }
+          cleanup
+          trap cleanup EXIT
 
-          docker run -d --name japanese-vma-client-smoke -e PORT=8080 -p 18080:8080 "$SMOKE_IMAGE"
+          mkdir -p smoke-stub/api
+          printf '{"ok":true,"stub":true}' > smoke-stub/api/health
+
+          docker network create smoke-net
+          docker run -d --name japanese-vma-api-stub --network smoke-net --network-alias api-stub -v "$PWD/smoke-stub:/srv:ro" -w /srv python:3.12-alpine python -m http.server 8000
+
+          docker run -d --name japanese-vma-client-smoke --network smoke-net -e PORT=8080 -e API_UPSTREAM=http://api-stub:8000 -p 18080:8080 "$SMOKE_IMAGE"
 
           for attempt in $(seq 1 30); do
             root_status="$(curl -s -o smoke-root.html -w "%{http_code}" http://127.0.0.1:18080/ || true)"
@@ -150,6 +154,26 @@ jobs:
           if [ "$nested_status" != "200" ] || ! grep -q 'id="root"' smoke-route.html; then
             docker logs japanese-vma-client-smoke || true
             [ -f smoke-route.html ] && cat smoke-route.html
+            exit 1
+          fi
+
+          api_status="$(curl -s -o smoke-api.json -w "%{http_code}" http://127.0.0.1:18080/api/health || true)"
+
+          if [ "$api_status" != "200" ] || ! grep -q '"stub":true' smoke-api.json; then
+            docker logs japanese-vma-client-smoke || true
+            [ -f smoke-api.json ] && cat smoke-api.json
+            exit 1
+          fi
+
+          # Without API_UPSTREAM the container must exit non-zero within 15 seconds and say why.
+          set +e
+          timeout 15 docker run --rm -e PORT=8080 "$SMOKE_IMAGE" >smoke-no-upstream.log 2>&1
+          no_upstream_exit=$?
+          set -e
+
+          if [ "$no_upstream_exit" -eq 0 ] || [ "$no_upstream_exit" -eq 124 ] || ! grep -q 'API_UPSTREAM is required' smoke-no-upstream.log; then
+            echo "Image without API_UPSTREAM exited with $no_upstream_exit instead of refusing to start."
+            cat smoke-no-upstream.log
             exit 1
           fi
 

@@ -11,6 +11,7 @@ use App\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Passport\Passport;
+use Tests\Feature\Auth\Concerns\InteractsWithSessionCookie;
 use Tests\Support\CreatesPersonalAccessClient;
 use Tests\Support\SeedsBaselineData;
 use Tests\TestCase;
@@ -25,7 +26,7 @@ use Tests\TestCase;
  */
 class AuthV1Test extends TestCase
 {
-    use CreatesPersonalAccessClient, RefreshDatabase, SeedsBaselineData;
+    use CreatesPersonalAccessClient, InteractsWithSessionCookie, RefreshDatabase, SeedsBaselineData;
 
     /**
      * A password that satisfies every rule on RegisterRequest: 8+ characters, mixed case, a digit
@@ -46,27 +47,24 @@ class AuthV1Test extends TestCase
     // register
     // ========================================
 
-    public function test_register_returns_created_with_the_token_bearing_contract(): void
+    public function test_register_returns_created_with_the_user_and_no_token(): void
     {
-        $response = $this->postJson('/api/v1/register', $this->registrationPayload());
+        $response = $this->asWebsite()->postJson('/api/v1/register', $this->registrationPayload());
 
         $response->assertCreated()
             ->assertJsonStructure([
                 'success',
-                'data' => [
-                    'id', 'uuid', 'name', 'email', 'roles', 'is_admin', 'created_at',
-                    'access_token', 'token_type',
-                ],
+                'data' => ['id', 'uuid', 'name', 'email', 'roles', 'is_admin', 'created_at'],
             ]);
 
         self::assertTrue($response->json('success'));
         self::assertSame('newcomer', $response->json('data.name'));
-        self::assertSame('Bearer', $response->json('data.token_type'));
-        self::assertNotEmpty($response->json('data.access_token'));
         self::assertFalse($response->json('data.is_admin'));
 
-        // The resource must never leak the hash, and the token belongs in `access_token` only.
+        // The credential is the session cookie, so neither the hash nor a token is in the body.
         $response->assertJsonMissingPath('data.password');
+        $response->assertJsonMissingPath('data.access_token');
+        $response->assertJsonMissingPath('data.token_type');
 
         $this->assertDatabaseHas('users', ['name' => 'newcomer', 'email' => 'newcomer@gmail.com']);
     }
@@ -78,7 +76,7 @@ class AuthV1Test extends TestCase
      */
     public function test_register_creates_the_four_default_catalogues(): void
     {
-        $this->postJson('/api/v1/register', $this->registrationPayload())->assertCreated();
+        $this->asWebsite()->postJson('/api/v1/register', $this->registrationPayload())->assertCreated();
 
         $user = User::where('email', 'newcomer@gmail.com')->firstOrFail();
 
@@ -117,7 +115,7 @@ class AuthV1Test extends TestCase
      */
     public function test_register_rejects_a_password_that_is_too_weak(): void
     {
-        $this->postJson('/api/v1/register', $this->registrationPayload(['password' => 'abc123', 'password_confirmation' => 'abc123']))
+        $this->asWebsite()->postJson('/api/v1/register', $this->registrationPayload(['password' => 'abc123', 'password_confirmation' => 'abc123']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('password');
     }
@@ -129,7 +127,7 @@ class AuthV1Test extends TestCase
      */
     public function test_register_explains_every_broken_password_rule_in_words(): void
     {
-        $response = $this->postJson('/api/v1/register', $this->registrationPayload(['password' => '!!!!!!!!', 'password_confirmation' => '!!!!!!!!']))
+        $response = $this->asWebsite()->postJson('/api/v1/register', $this->registrationPayload(['password' => '!!!!!!!!', 'password_confirmation' => '!!!!!!!!']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('password');
 
@@ -157,7 +155,7 @@ class AuthV1Test extends TestCase
 
     public function test_register_requires_a_confirmed_password(): void
     {
-        $this->postJson('/api/v1/register', $this->registrationPayload(['password_confirmation' => self::VALID_PASSWORD.'mismatch']))
+        $this->asWebsite()->postJson('/api/v1/register', $this->registrationPayload(['password_confirmation' => self::VALID_PASSWORD.'mismatch']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors('password');
     }
@@ -166,7 +164,7 @@ class AuthV1Test extends TestCase
     {
         User::factory()->create(['name' => 'newcomer']);
 
-        $this->postJson('/api/v1/register', $this->registrationPayload())
+        $this->asWebsite()->postJson('/api/v1/register', $this->registrationPayload())
             ->assertUnprocessable()
             ->assertJsonValidationErrors('name');
     }
@@ -175,14 +173,14 @@ class AuthV1Test extends TestCase
     {
         User::factory()->create(['email' => 'newcomer@gmail.com']);
 
-        $this->postJson('/api/v1/register', $this->registrationPayload())
+        $this->asWebsite()->postJson('/api/v1/register', $this->registrationPayload())
             ->assertUnprocessable()
             ->assertJsonValidationErrors('email');
     }
 
     public function test_register_rejects_a_name_with_disallowed_characters(): void
     {
-        $response = $this->postJson('/api/v1/register', $this->registrationPayload(['name' => 'bad name!']));
+        $response = $this->asWebsite()->postJson('/api/v1/register', $this->registrationPayload(['name' => 'bad name!']));
 
         $response->assertUnprocessable()->assertJsonValidationErrors('name');
 
@@ -194,7 +192,7 @@ class AuthV1Test extends TestCase
 
     public function test_register_does_not_persist_anything_when_validation_fails(): void
     {
-        $this->postJson('/api/v1/register', $this->registrationPayload(['name' => 'bad name!']))
+        $this->asWebsite()->postJson('/api/v1/register', $this->registrationPayload(['name' => 'bad name!']))
             ->assertUnprocessable();
 
         $this->assertDatabaseMissing('users', ['email' => 'newcomer@gmail.com']);
@@ -205,14 +203,14 @@ class AuthV1Test extends TestCase
     // login
     // ========================================
 
-    public function test_login_returns_a_token_for_valid_credentials(): void
+    public function test_login_returns_the_user_and_no_token_for_valid_credentials(): void
     {
         $user = User::factory()->create([
             'email' => 'member@gmail.com',
             'password' => Hash::make(self::VALID_PASSWORD),
         ]);
 
-        $response = $this->postJson('/api/v1/login', [
+        $response = $this->asWebsite()->postJson('/api/v1/login', [
             'email' => 'member@gmail.com',
             'password' => self::VALID_PASSWORD,
         ]);
@@ -220,13 +218,13 @@ class AuthV1Test extends TestCase
         $response->assertOk()
             ->assertJsonStructure([
                 'success',
-                'data' => ['id', 'uuid', 'name', 'email', 'roles', 'is_admin', 'created_at', 'access_token', 'token_type'],
+                'data' => ['id', 'uuid', 'name', 'email', 'roles', 'is_admin', 'created_at'],
             ]);
 
         self::assertSame($user->id, $response->json('data.id'));
         self::assertSame($user->uuid, $response->json('data.uuid'));
-        self::assertSame('Bearer', $response->json('data.token_type'));
-        self::assertNotEmpty($response->json('data.access_token'));
+        $response->assertJsonMissingPath('data.access_token');
+        $response->assertJsonMissingPath('data.token_type');
     }
 
     public function test_login_rejects_a_wrong_password_with_unauthorized(): void
@@ -236,7 +234,7 @@ class AuthV1Test extends TestCase
             'password' => Hash::make(self::VALID_PASSWORD),
         ]);
 
-        $response = $this->postJson('/api/v1/login', [
+        $response = $this->asWebsite()->postJson('/api/v1/login', [
             'email' => 'member@gmail.com',
             'password' => 'not-the-password',
         ]);
@@ -257,12 +255,12 @@ class AuthV1Test extends TestCase
             'password' => Hash::make(self::VALID_PASSWORD),
         ]);
 
-        $wrongPassword = $this->postJson('/api/v1/login', [
+        $wrongPassword = $this->asWebsite()->postJson('/api/v1/login', [
             'email' => 'member@gmail.com',
             'password' => 'not-the-password',
         ]);
 
-        $unknownEmail = $this->postJson('/api/v1/login', [
+        $unknownEmail = $this->asWebsite()->postJson('/api/v1/login', [
             'email' => 'nobody@gmail.com',
             'password' => self::VALID_PASSWORD,
         ]);
@@ -275,11 +273,11 @@ class AuthV1Test extends TestCase
 
     public function test_login_validates_the_email_field(): void
     {
-        $this->postJson('/api/v1/login', ['password' => self::VALID_PASSWORD])
+        $this->asWebsite()->postJson('/api/v1/login', ['password' => self::VALID_PASSWORD])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('email');
 
-        $this->postJson('/api/v1/login', ['email' => 'not-an-email', 'password' => self::VALID_PASSWORD])
+        $this->asWebsite()->postJson('/api/v1/login', ['email' => 'not-an-email', 'password' => self::VALID_PASSWORD])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('email');
     }
@@ -307,10 +305,8 @@ class AuthV1Test extends TestCase
     }
 
     /**
-     * `AuthUserResource` wraps the token pair in `when()` so Scramble emits both fields as optional
-     * and the generated client stops promising an `access_token` on a `me` payload. If that ever
-     * regresses to an unconditional key, `client/src/api/auth/session.ts` would start persisting an
-     * empty credential, so the absence is asserted rather than assumed.
+     * No auth response carries a credential: the session cookie is the only one, and it is
+     * HttpOnly, so the page's scripts can never read it.
      */
     public function test_me_omits_the_token_pair(): void
     {
@@ -338,10 +334,7 @@ class AuthV1Test extends TestCase
             'password' => Hash::make(self::VALID_PASSWORD),
         ]);
 
-        $accessToken = $this->postJson('/api/v1/login', [
-            'email' => 'member@gmail.com',
-            'password' => self::VALID_PASSWORD,
-        ])->assertOk()->json('data.access_token');
+        $accessToken = $user->createToken('integration')->accessToken;
 
         $response = $this->withToken($accessToken)->postJson('/api/v1/logout');
 
@@ -357,15 +350,7 @@ class AuthV1Test extends TestCase
 
     public function test_a_revoked_token_no_longer_authenticates(): void
     {
-        User::factory()->create([
-            'email' => 'member@gmail.com',
-            'password' => Hash::make(self::VALID_PASSWORD),
-        ]);
-
-        $accessToken = $this->postJson('/api/v1/login', [
-            'email' => 'member@gmail.com',
-            'password' => self::VALID_PASSWORD,
-        ])->assertOk()->json('data.access_token');
+        $accessToken = User::factory()->create()->createToken('integration')->accessToken;
 
         $this->withToken($accessToken)->postJson('/api/v1/logout')->assertOk();
 

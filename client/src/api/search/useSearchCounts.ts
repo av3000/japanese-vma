@@ -37,7 +37,7 @@ export const searchCountsKeys = {
  * counts returned are always the ones asked for this keyword. Failures are not retried: the next keystroke asks again, and the caller falls
  * back to detection meanwhile.
  *
- * Nothing is fetched while a stored session restores: the request would already carry the token,
+ * Nothing is fetched while the session restores: the request would already carry the cookie,
  * but `user` is still unknown, so the viewer's own count would be cached under the guest key.
  */
 export const useSearchCounts = (query: string): { counts: SearchCounts | null } => {

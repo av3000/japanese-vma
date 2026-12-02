@@ -61,7 +61,7 @@ class Handler extends ExceptionHandler
                         'method' => $request->method(),
                     ]);
 
-                    $userId = auth('api')->id();
+                    $userId = (auth('sanctum')->id() ?? auth('api')->id());
                     if ($userId !== null) {
                         $scope->setUser([
                             'id' => (string) $userId,
@@ -195,7 +195,7 @@ class Handler extends ExceptionHandler
             'request_url' => $request->fullUrl(),
             'request_path' => $request->path(),
             'request_method' => $request->method(),
-            'user_id' => auth('api')->id(),
+            'user_id' => (auth('sanctum')->id() ?? auth('api')->id()),
             'app_env' => app()->environment(),
             'app_release' => config('app.release'),
             'exception_class' => $exception::class,

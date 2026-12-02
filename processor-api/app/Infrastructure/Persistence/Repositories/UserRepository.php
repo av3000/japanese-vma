@@ -148,19 +148,6 @@ class UserRepository implements UserRepositoryInterface
     }
 
     /**
-     * Generate API access token for user
-     * Encapsulates Passport token generation (infrastructure concern)
-     */
-    public function generateAccessToken(UserId $userId): string
-    {
-        $user = PersistenceUser::findOrFail($userId->value());
-
-        $tokenResult = $user->createToken('authToken');
-
-        return $tokenResult->accessToken;
-    }
-
-    /**
      * Revoke a specific access token
      */
     public function revokeToken(UserId $userId, string $tokenId): void
