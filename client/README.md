@@ -49,7 +49,7 @@ npm run dev
 
 Important local variables from `.env.example`:
 
-- `VITE_API_URL=http://localhost:8080`
+- `VITE_API_URL=` (empty: the client calls `/api` on its own origin, and the Vite dev server forwards it to the backend on `http://localhost:8080`, so the session cookie is first-party)
 - `VITE_SENTRY_DSN=`
 - `VITE_SENTRY_ENVIRONMENT=local`
 - `VITE_SENTRY_RELEASE=local-dev`

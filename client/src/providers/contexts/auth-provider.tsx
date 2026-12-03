@@ -1,4 +1,4 @@
-import React, { createContext, useEffect, useState, useCallback, useMemo, ReactNode } from 'react';
+import React, { createContext, useEffect, useState, useCallback, useMemo, useRef, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchCurrentUser, loginSession, registerSession, revokeSession } from '@/api/auth/session';
 import { User } from '@/types';
@@ -35,12 +35,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 	const [isLoading, setIsLoading] = useState(true);
 	const [sessionExpired, setSessionExpired] = useState(false);
 	const navigate = useNavigate();
+	// Set once a sign-in, registration or sign-out decides who the user is. The startup /me answer
+	// was asked before that, so it is ignored from then on instead of overwriting the newer state.
+	const userDecidedRef = useRef(false);
 
 	const isAuthenticated = Boolean(user);
 
 	const login = useCallback(async (loginPayload) => {
 		const signedInUser = await loginSession(loginPayload);
 
+		userDecidedRef.current = true;
 		setUser(signedInUser);
 		setIsLoading(false);
 		setSessionExpired(false);
@@ -49,6 +53,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 	const register = useCallback(async (registerPayload) => {
 		const registeredUser = await registerSession(registerPayload);
 
+		userDecidedRef.current = true;
 		setUser(registeredUser);
 		setIsLoading(false);
 		setSessionExpired(false);
@@ -60,6 +65,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 	 */
 	const clearSession = useCallback(
 		(loginState?: { from: { pathname: string; search: string; hash: string } }) => {
+			userDecidedRef.current = true;
 			setUser(null);
 			setIsLoading(false);
 			if (loginState) {
@@ -109,11 +115,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 			try {
 				const currentUser = await fetchCurrentUser();
 
-				if (isActive) {
+				if (isActive && !userDecidedRef.current) {
 					setUser(currentUser);
 				}
 			} catch {
-				if (isActive) {
+				if (isActive && !userDecidedRef.current) {
 					setUser(null);
 				}
 			} finally {

@@ -181,6 +181,47 @@ describe('AuthProvider', () => {
 			await view.unmount();
 		});
 
+		it('keeps the signed-in user when the startup /me answers 401 after the login', async () => {
+			let answerMe: (error: unknown) => void = () => {};
+			vi.mocked(authMe).mockReturnValue(
+				new Promise((_resolve, reject) => {
+					answerMe = reject;
+				}),
+			);
+			vi.mocked(authLogin).mockResolvedValue({ success: true, data: authUser() });
+
+			const view = await renderAuthProvider();
+			await view.flush(() => latest().login({ email: 'sora@example.com', password: 'secret' }));
+			await view.flush(async () => {
+				answerMe(unauthorizedResponse());
+			});
+
+			expect(latest().isAuthenticated).toBe(true);
+			expect(latest().isLoading).toBe(false);
+
+			await view.unmount();
+		});
+
+		it('stays signed out when the startup /me answers with a user after the logout', async () => {
+			let answerMe: (value: { success: true; data: AuthUserResource }) => void = () => {};
+			vi.mocked(authMe).mockReturnValue(
+				new Promise((resolve) => {
+					answerMe = resolve;
+				}),
+			);
+			vi.mocked(authLogout).mockResolvedValue({ success: true, message: 'Successfully logged out' });
+
+			const view = await renderAuthProvider();
+			await view.flush(() => latest().logout());
+			await view.flush(async () => {
+				answerMe({ success: true, data: authUser() });
+			});
+
+			expect(latest().isAuthenticated).toBe(false);
+
+			await view.unmount();
+		});
+
 		it('propagates a rejected login and stays a guest', async () => {
 			const failure = Object.assign(new Error('Request failed'), {
 				response: { status: 401, data: { message: 'Invalid email or password' } },
