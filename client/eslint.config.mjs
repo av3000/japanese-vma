@@ -107,9 +107,19 @@ export default [
       "no-restricted-syntax": ["error", ...themeNameChecks],
     },
   },
-  // The transport itself and the Orval mutator are the only modules that own axios.
+  // The transport itself and the Orval mutator own axios. Two more places need the shared instance
+  // for the cookie session: the CSRF-cookie request that has no generated client, and the Echo
+  // channel authorizer, which must send its POST through the same instance (and its XSRF header).
   {
-    files: ["src/services/axios.ts", "src/services/orval-mutator.ts", "src/services/*.test.ts"],
+    files: [
+      "src/services/axios.ts",
+      "src/services/orval-mutator.ts",
+      "src/services/*.test.ts",
+      "src/api/auth/session.ts",
+      "src/api/auth/session.test.ts",
+      "src/providers/contexts/socket-provider.tsx",
+      "src/providers/contexts/auth-provider.test.tsx",
+    ],
     rules: {
       "no-restricted-imports": "off",
     },

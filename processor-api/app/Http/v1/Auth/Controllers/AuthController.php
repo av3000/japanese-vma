@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\v1\Auth\Controllers;
 
-use Dedoc\Scramble\Attributes\Response;
 use App\Application\Users\Actions\GetCurrentUserAction;
 use App\Application\Users\Actions\LoginUserAction;
 use App\Application\Users\Actions\LogoutUserAction;
-use App\Http\Controllers\Controller;
-use App\Http\v1\Auth\Requests\RegisterRequest;
-use App\Http\v1\Auth\Resources\AuthUserResource;
-use App\Domain\Users\DTOs\RegisterUserDTO;
 use App\Application\Users\Actions\RegisterUserAction;
 use App\Domain\Users\DTOs\LoginUserDTO;
+use App\Domain\Users\DTOs\RegisterUserDTO;
+use App\Http\Controllers\Controller;
 use App\Http\v1\Auth\Requests\LoginRequest;
+use App\Http\v1\Auth\Requests\RegisterRequest;
+use App\Http\v1\Auth\Resources\AuthUserResource;
 use App\Shared\Http\TypedResults;
+use Dedoc\Scramble\Attributes\Response;
 use Illuminate\Http\JsonResponse;
 
 class AuthController extends Controller
@@ -25,11 +25,12 @@ class AuthController extends Controller
         private readonly LoginUserAction $loginUserAction,
         private readonly GetCurrentUserAction $getCurrentUserAction,
         private readonly LogoutUserAction $logoutUserAction,
-    ) {}
+    ) {
+    }
 
     /**
      * POST /api/v1/register
-     * Register new user and return access token
+     * Register a new user and sign them in to the browser session
      *
      * @response array{success: true, data: AuthUserResource}
      */
@@ -47,13 +48,13 @@ class AuthController extends Controller
         $registeredUser = $result->getData();
 
         return TypedResults::created(
-            (new AuthUserResource($registeredUser->user))
-                ->withToken($registeredUser->accessToken)
+            new AuthUserResource($registeredUser->user)
         );
     }
 
     /**
      * POST /api/v1/login
+     * Sign in with email and password; the session cookie set on the response is the credential
      *
      * @response array{success: true, data: AuthUserResource}
      */
@@ -71,13 +72,13 @@ class AuthController extends Controller
         $loggedInUser = $result->getData();
 
         return TypedResults::ok(
-            (new AuthUserResource($loggedInUser->user))
-                ->withToken($loggedInUser->accessToken)
+            new AuthUserResource($loggedInUser->user)
         );
     }
 
     /**
      * POST /api/v1/logout
+     * Sign out of the browser session, or revoke the Bearer token that made the request
      *
      * @response array{success: true, message: string}
      */

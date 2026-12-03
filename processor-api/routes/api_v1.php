@@ -36,7 +36,7 @@ Route::prefix('v1')->group(function () {
     // the ADMIN-ONLY ROUTES group further down.
     // Guarded by tests/Feature/Articles/ArticleModerationV1Test.php
     // ::test_pending_route_resolves_the_admin_moderation_action
-    Route::middleware(['auth:api', 'checkRole:admin'])->group(function (): void {
+    Route::middleware(['auth:sanctum,api', 'checkRole:admin'])->group(function (): void {
         Route::get('articles/pending', [ArticleController::class, 'pending']);
         Route::post('articles/{uuid}/status', [ArticleController::class, 'setStatus'])
             ->whereUuid('uuid');
@@ -138,7 +138,7 @@ Route::prefix('v1')->group(function () {
     // AUTHENTICATED ROUTES
     // ============================================
 
-    Route::middleware('auth:api')->group(function () {
+    Route::middleware('auth:sanctum,api')->group(function () {
         // Users - Public Profile
         Route::get('users/{uuid}', [UserController::class, 'show']);
         Route::get('users', [UserController::class, 'index']);

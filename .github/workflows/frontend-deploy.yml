@@ -58,3 +58,52 @@ jobs:
           curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+
+  # Fails unless the live website forwards /api to the backend. Until the new image is live, the
+  # old one answers /api/health with the SPA's index.html, which has no `"ok":true`, so a pass
+  # shows the new nginx is serving and reaching the backend.
+  verify-production:
+    name: Verify production frontend
+    needs: deploy-production
+    runs-on: ubuntu-latest
+    env:
+      FRONTEND_BASE_URL: https://japanese-vma-client-latest.onrender.com
+    steps:
+      - name: Wait for the website to forward /api
+        run: |
+          for attempt in $(seq 1 60); do
+            status_code="$(curl -s -o verify-health.json -w "%{http_code}" --max-time 30 "$FRONTEND_BASE_URL/api/health" || true)"
+
+            if [ "$status_code" = "200" ] && grep -q '"ok":true' verify-health.json; then
+              break
+            fi
+
+            if [ "$attempt" -eq 60 ]; then
+              [ -f verify-health.json ] && cat verify-health.json
+              exit 1
+            fi
+
+            sleep 10
+          done
+
+      # An anonymous /me call through the website answers 401, but only a stateful request gets the
+      # XSRF-TOKEN cookie, so its presence proves the API treats the website origin as its own
+      # frontend and runs the session middleware. It retries because the backend release can go
+      # live later than the frontend, for example while it waits for migration approval.
+      - name: Check the API treats the website as stateful
+        run: |
+          for attempt in $(seq 1 60); do
+            curl -s -D verify-me-headers.txt -o /dev/null --max-time 30 -H "Referer: $FRONTEND_BASE_URL/" "$FRONTEND_BASE_URL/api/v1/me" || true
+
+            if grep -qi '^set-cookie: *XSRF-TOKEN=' verify-me-headers.txt; then
+              break
+            fi
+
+            if [ "$attempt" -eq 60 ]; then
+              echo "The API did not set the XSRF-TOKEN cookie, so the website is not treated as a stateful frontend. Check SANCTUM_STATEFUL_DOMAINS on the API, and that the backend release is live."
+              cat verify-me-headers.txt
+              exit 1
+            fi
+
+            sleep 10
+          done

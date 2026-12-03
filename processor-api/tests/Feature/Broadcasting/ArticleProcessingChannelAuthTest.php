@@ -9,8 +9,11 @@ use App\Domain\Shared\Enums\UserRole;
 use App\Infrastructure\Persistence\Models\Article as PersistenceArticle;
 use App\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Passport\Passport;
+use Tests\Feature\Auth\Concerns\InteractsWithSessionCookie;
+use Tests\Support\CreatesPersonalAccessClient;
 use Tests\Support\SeedsBaselineData;
 use Tests\TestCase;
 
@@ -20,13 +23,14 @@ use Tests\TestCase;
  */
 class ArticleProcessingChannelAuthTest extends TestCase
 {
-    use RefreshDatabase, SeedsBaselineData;
+    use CreatesPersonalAccessClient, InteractsWithSessionCookie, RefreshDatabase, SeedsBaselineData;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->seedBaselineData();
+        $this->createPersonalAccessClient();
 
         // The `log` and `null` broadcasters authorise every channel unconditionally; only a
         // real driver runs the callbacks in routes/channels.php. Reverb speaks the Pusher
@@ -120,6 +124,54 @@ class ArticleProcessingChannelAuthTest extends TestCase
         // The numeric-id form from before #263 is no longer a channel.
         Passport::actingAs($owner, ['*'], 'api');
         $this->authoriseChannel("private-App.User.{$owner->id}")->assertForbidden();
+    }
+
+    public function test_a_cookie_session_authorises_its_own_user_channel_only_with_the_csrf_header(): void
+    {
+        $this->enforceCsrfProtection();
+
+        $owner = User::factory()->create([
+            'email' => 'member@gmail.com',
+            'password' => Hash::make('Str0ng!Passw0rd#42'),
+        ]);
+
+        $csrfCookie = $this->asWebsite()->getJson('/api/sanctum/csrf-cookie');
+        $this->carrySessionFrom($csrfCookie);
+
+        $login = $this->asWebsite()->withCarriedXsrfHeader()->postJson('/api/v1/login', [
+            'email' => 'member@gmail.com',
+            'password' => 'Str0ng!Passw0rd#42',
+        ])->assertOk();
+
+        $this->carrySessionFrom($login);
+
+        $payload = [
+            'socket_id' => '1234.5678',
+            'channel_name' => "private-App.User.{$owner->uuid}",
+        ];
+
+        $this->asWebsite()->postJson('/api/broadcasting/auth', $payload)->assertStatus(419);
+
+        $this->app['auth']->forgetGuards();
+
+        $this->asWebsite()->withCarriedXsrfHeader()
+            ->postJson('/api/broadcasting/auth', $payload)
+            ->assertOk();
+    }
+
+    public function test_a_passport_token_authorises_its_own_user_channel_without_a_cookie_under_csrf_enforcement(): void
+    {
+        $this->enforceCsrfProtection();
+
+        $owner = User::factory()->create();
+        $token = $owner->createToken('test')->accessToken;
+
+        $this->withToken($token)
+            ->postJson('/api/broadcasting/auth', [
+                'socket_id' => '1234.5678',
+                'channel_name' => "private-App.User.{$owner->uuid}",
+            ])
+            ->assertOk();
     }
 
     private function authoriseChannel(string $channelName): \Illuminate\Testing\TestResponse

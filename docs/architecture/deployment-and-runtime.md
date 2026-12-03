@@ -16,6 +16,7 @@ The production topology is intentionally cross-system:
 | Backend deploy and orchestration | GitHub Actions: `Deploy backend` (`backend-deploy.yml`), image in GHCR, `production-backend` environment |
 | One-off production tasks (migrate, data import, Passport client) | GitHub Actions: `Backend production tasks` (`backend-operations.yml`), `production` environment |
 | Backend web service | Render, pulling `ghcr.io/av3000/japanese-vma-processor-api` |
+| Website requests to the API | The frontend service's nginx forwards `/api/` to the backend web service, so the browser sees one origin (ADR 0004) |
 | Real-time transport (Laravel Reverb) | Render, always-on web service `japanese-vma-reverb` running the backend image with `php artisan reverb:start --host=0.0.0.0 --port=$PORT` (ADR 0002) |
 | Queue worker | Docker Compose (`processor-api/.deploy/worker/`); no production host deployed yet (#709) |
 | Shared Redis queue/cache coordination | Upstash Redis |
@@ -71,6 +72,21 @@ Configuration lives in platform variables, never in the repository:
 
 In production `allowed_origins` defaults to an empty list, so a Reverb service without `REVERB_ALLOWED_ORIGINS` refuses every browser rather than admitting all of them.
 
+### Sign-in and session
+
+The website signs in with an `HttpOnly` session cookie, and every website request reaches the API through the frontend's nginx (ADR 0004). Non-browser callers use Passport Bearer tokens on the backend's own host.
+
+| Where | Variables |
+|---|---|
+| Render frontend service | `API_UPSTREAM=<backend origin>`, for example `https://<backend>.onrender.com`. The container refuses to start without it. |
+| Render API web service | `SESSION_DRIVER=redis`, `SANCTUM_STATEFUL_DOMAINS=japanese-vma-client-latest.onrender.com`. `SESSION_SECURE_COOKIE` defaults to `true`; set it to `false` only for plain-HTTP local runs. |
+| Render API web service, session lifetime | `SESSION_LIFETIME=43200` (minutes, so 30 days of inactivity), which keeps sign-in lasting about as long as the old token did. The config default stays at 120. |
+| Render API web service, proxy trust | `TRUSTED_PROXIES=<the frontend service's outbound IP ranges from its Render dashboard>`, comma-separated. Required for per-visitor rate limits: without it every website guest resolves to nginx's egress address and shares one bucket. |
+| GitHub repository variables (frontend) | `CLIENT_VITE_API_URL` is no longer read: the client calls `/api` on its own origin. |
+| Render Reverb service | `REVERB_ALLOWED_ORIGINS` is unchanged, because the website's origin is unchanged. |
+
+The frontend deploy fails unless `<website>/api/health` answers through nginx and an anonymous `<website>/api/v1/me` call comes back with the `XSRF-TOKEN` cookie, which only a stateful request receives. The backend and the frontend change their sign-in contract together, so a release deploys both.
+
 ## Deployment Ordering
 
 Each app deploys from its own workflow, and every deploy is listed on GitHub's Deployments page under `production-frontend` or `production-backend`. Both deploy workflows can also be started by hand from the Actions tab to redeploy the current `master`. The production image build and smoke test are defined once per app (`backend-image.yml`, `frontend-image.yml`) and shared by the checks and the deploy, so the image that ships is the one that passed.
@@ -119,7 +135,7 @@ neither has a v1 successor, and both are retained deliberately rather than pendi
 | Endpoint | Defined in | Role | Owner | Revisit when |
 | --- | --- | --- | --- | --- |
 | `GET api/health` | `processor-api/routes/api.php` | Container and orchestrator liveness probe. Consumed by the Compose healthchecks and the Render runtime, not by the frontend. | Deployment/runtime | The hosting platform stops polling it, or a versioned health contract is introduced for it. Changing its path or payload is a deploy-configuration change, not an API change. |
-| `POST api/broadcasting/auth` | `processor-api/app/Providers/BroadcastServiceProvider.php` | Laravel Echo private-channel authorization for the `App.User.{id}` and `last_operations.{uuid}` channels in `routes/channels.php`. Authorizes channel subscriptions, not sessions. | Async processing/broadcasting | Broadcasting is removed, or the channel authorization moves behind a versioned route. Its `auth:api` middleware is shared with the rest of the API, so Passport guard changes must consider it. |
+| `POST api/broadcasting/auth` | `processor-api/app/Providers/BroadcastServiceProvider.php` | Laravel Echo private-channel authorization for the `App.User.{id}` and `last_operations.{uuid}` channels in `routes/channels.php`. Authorizes channel subscriptions, not sessions. | Async processing/broadcasting | Broadcasting is removed, or the channel authorization moves behind a versioned route. It accepts the website's session cookie or a Passport Bearer token (`auth:sanctum,api`, like the rest of the API), and starts the session itself because it sits outside the `api` middleware group, so guard changes must consider it. |
 
 Because `Broadcast::routes()` registers its route from the service provider, edits to
 `routes/api.php` cannot remove it — but they also cannot be relied on to reveal it. Both endpoints

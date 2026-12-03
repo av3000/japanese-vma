@@ -1,13 +1,15 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type Echo from 'laravel-echo';
 import { useAuth } from '@/hooks/useAuth';
+import { createBroadcastAuthorizer } from '@/lib/echo/broadcastAuthorizer';
 import type { ConnectionStatus } from '@/lib/echo/types';
+import axiosInstance from '@/services/axios';
 
 export interface SocketContextType {
 	/** The live Echo instance, or null until the provider has configured one. */
 	echo: Echo<'reverb'> | null;
 	/**
-	 * Incremented every time a new instance is created (first configure, token change).
+	 * Incremented every time a new instance is created (first configure, sign-in).
 	 * Subscribers key their subscriptions on it so a fresh instance always gets fresh
 	 * subscriptions and a stale one is never reused (#253).
 	 */
@@ -23,12 +25,10 @@ export interface SocketContextType {
 export const shouldStartWebSocket = ({
 	isAuthenticated,
 	isConfigured,
-	token,
 }: {
 	isAuthenticated: boolean;
 	isConfigured: boolean;
-	token: string | null;
-}) => Boolean(isConfigured && isAuthenticated && token);
+}) => Boolean(isConfigured && isAuthenticated);
 
 export const DEFAULT_SOCKET_CONTEXT: SocketContextType = {
 	echo: null,
@@ -91,14 +91,14 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 	const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
 	const [lastError, setLastError] = useState<string | null>(null);
 	const [hasAttemptedConnection, setHasAttemptedConnection] = useState(false);
-	const { isAuthenticated, token } = useAuth();
+	const { isAuthenticated } = useAuth();
 
 	const connectionInfo = useMemo(readConnectionInfo, []);
 
 	const isConfigured = connectionInfo.appKey.trim().length > 0;
 
 	useEffect(() => {
-		if (!shouldStartWebSocket({ isConfigured, isAuthenticated, token })) {
+		if (!shouldStartWebSocket({ isConfigured, isAuthenticated })) {
 			setEchoClient(null);
 			setHasAttemptedConnection(false);
 			setConnectionStatus('disconnected');
@@ -127,13 +127,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 				forceTLS: connectionInfo.scheme === 'wss',
 				enabledTransports: ['ws', 'wss'],
 				disableStats: true,
-				authEndpoint: `${import.meta.env.VITE_API_URL}/api/broadcasting/auth`,
-				auth: {
-					headers: {
-						Accept: 'application/json',
-						Authorization: `Bearer ${token}`,
-					},
-				},
+				authorizer: createBroadcastAuthorizer(axiosInstance),
 			});
 
 			setEchoClient(echoInstance);
@@ -204,7 +198,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 			setEchoClient(null);
 			setConnectionStatus('disconnected');
 		};
-	}, [isAuthenticated, token, connectionInfo, isConfigured]);
+	}, [isAuthenticated, connectionInfo, isConfigured]);
 
 	const isConnected = connectionStatus === 'connected';
 

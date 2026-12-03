@@ -16,7 +16,8 @@ class CreateRoleRequest extends FormRequest
 
     public function rules(): array
     {
-        $configuredGuards = array_keys(config('auth.guards'));
+        // Roles are only checked against the session and Passport guards, not Sanctum's own.
+        $roleGuards = ['web', 'api'];
 
         return [
             'name' => [
@@ -28,7 +29,7 @@ class CreateRoleRequest extends FormRequest
                 'nullable',
                 'string',
                 'max:255',
-                Rule::in($configuredGuards),
+                Rule::in($roleGuards),
             ],
         ];
     }

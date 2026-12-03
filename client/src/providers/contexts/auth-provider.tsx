@@ -1,12 +1,6 @@
 import React, { createContext, useEffect, useState, useCallback, useMemo, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-	AUTH_TOKEN_STORAGE_KEY,
-	fetchCurrentUser,
-	loginSession,
-	registerSession,
-	revokeSession,
-} from '@/api/auth/session';
+import { fetchCurrentUser, loginSession, registerSession, revokeSession } from '@/api/auth/session';
 import { User } from '@/types';
 
 interface AuthContextType {
@@ -14,7 +8,6 @@ interface AuthContextType {
 	isAuthenticated: boolean;
 	isLoading: boolean;
 	sessionExpired: boolean;
-	token: string | null;
 	login: ({ email, password }: { email: string; password: string }) => Promise<void>;
 	register: ({
 		name,
@@ -38,43 +31,35 @@ interface AuthProviderProps {
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-	const initialToken = useMemo(() => localStorage.getItem(AUTH_TOKEN_STORAGE_KEY), []);
 	const [user, setUser] = useState<User | null>(null);
-	const [token, setToken] = useState<string | null>(initialToken);
-	const [isLoading, setIsLoading] = useState(Boolean(initialToken));
+	const [isLoading, setIsLoading] = useState(true);
 	const [sessionExpired, setSessionExpired] = useState(false);
 	const navigate = useNavigate();
 
 	const isAuthenticated = Boolean(user);
 
 	const login = useCallback(async (loginPayload) => {
-		const session = await loginSession(loginPayload);
+		const signedInUser = await loginSession(loginPayload);
 
-		localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, session.accessToken);
-		setToken(session.accessToken);
-		setUser(session.user);
+		setUser(signedInUser);
 		setIsLoading(false);
 		setSessionExpired(false);
 	}, []);
 
 	const register = useCallback(async (registerPayload) => {
-		const session = await registerSession(registerPayload);
+		const registeredUser = await registerSession(registerPayload);
 
-		localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, session.accessToken);
-		setToken(session.accessToken);
-		setUser(session.user);
+		setUser(registeredUser);
 		setIsLoading(false);
 		setSessionExpired(false);
 	}, []);
 
 	/**
-	 * Dropping the credentials is the part that must never be skipped, so it lives on its own and
-	 * every sign-out path ends here regardless of what the server did.
+	 * Forgetting the user is the part that must never be skipped, so it lives on its own and every
+	 * sign-out path ends here regardless of what the server did.
 	 */
 	const clearSession = useCallback(
 		(loginState?: { from: { pathname: string; search: string; hash: string } }) => {
-			localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-			setToken(null);
 			setUser(null);
 			setIsLoading(false);
 			if (loginState) {
@@ -86,13 +71,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 		[navigate],
 	);
 
-	// `logout` reads the token from storage rather than from state so that a sign-out triggered
-	// before the restore effect settles still knows there is something to revoke.
 	const logout = useCallback(async () => {
 		try {
-			if (localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)) {
-				await revokeSession();
-			}
+			await revokeSession();
 		} finally {
 			clearSession();
 		}
@@ -103,8 +84,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 	}, []);
 
 	useEffect(() => {
-		// A 401 means the token is already dead, so calling the revocation endpoint with it would
-		// only produce a second 401. This path clears locally and skips the server round trip.
+		// A 401 means the session is already over, so calling the sign-out endpoint would only produce
+		// a second 401. This path clears locally and skips the server round trip.
 		// The user did not choose to leave, so Login gets the page they were on as `from` and returns
 		// them there after signing in again. Read from `window.location` at the moment of the 401 so
 		// the provider does not re-render on every route change just to know it.
@@ -119,57 +100,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 		return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
 	}, [clearSession]);
 
+	// The session lives in an HttpOnly cookie the page cannot read, so the only way to know whether
+	// someone is signed in is to ask the API. A 401 is the normal answer for a guest.
 	useEffect(() => {
-		const handleStorageChange = (e: StorageEvent) => {
-			if (e.key === AUTH_TOKEN_STORAGE_KEY && !e.newValue) {
-				setToken(null);
-				setUser(null);
-				setIsLoading(false);
-				navigate('/login');
-			}
-
-			if (e.key === AUTH_TOKEN_STORAGE_KEY && e.newValue) {
-				setToken(e.newValue);
-				setUser(null);
-				setIsLoading(true);
-			}
-		};
-
-		window.addEventListener('storage', handleStorageChange);
-		return () => window.removeEventListener('storage', handleStorageChange);
-	}, [navigate]);
-
-	useEffect(() => {
-		if (!isLoading) {
-			return;
-		}
-
-		if (!token) {
-			setUser(null);
-			setIsLoading(false);
-			return;
-		}
-
 		let isActive = true;
 
-		const verifyToken = async () => {
+		const restoreSession = async () => {
 			try {
 				const currentUser = await fetchCurrentUser();
 
-				if (!isActive) {
-					return;
+				if (isActive) {
+					setUser(currentUser);
 				}
-
-				setUser(currentUser);
-			} catch (error) {
-				if (!isActive) {
-					return;
+			} catch {
+				if (isActive) {
+					setUser(null);
 				}
-
-				console.error('Auth check failed:', error);
-				localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-				setToken(null);
-				setUser(null);
 			} finally {
 				if (isActive) {
 					setIsLoading(false);
@@ -177,12 +123,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 			}
 		};
 
-		void verifyToken();
+		void restoreSession();
 
 		return () => {
 			isActive = false;
 		};
-	}, [isLoading, token]);
+	}, []);
 
 	// TODO:
 	// Doublecheck if this context consumption doesnt cause full app re-renders on unwanted occasions.
@@ -193,13 +139,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 			isAuthenticated,
 			isLoading,
 			sessionExpired,
-			token,
 			login,
 			register,
 			logout,
 			clearSessionExpired,
 		}),
-		[user, isAuthenticated, isLoading, sessionExpired, token, login, register, logout, clearSessionExpired],
+		[user, isAuthenticated, isLoading, sessionExpired, login, register, logout, clearSessionExpired],
 	);
 
 	return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -9,12 +9,12 @@ use Illuminate\Validation\Rule;
 class UpdateArticleStatusRequest extends FormRequest
 {
     /**
-     * The route is already behind `auth:api` + `checkRole:admin`; mirroring
+     * The route is already behind `auth:sanctum,api` + `checkRole:admin`; mirroring
      * StoreArticleRequest here is what makes Scramble document the 403 response.
      */
     public function authorize(): bool
     {
-        return auth('api')->check();
+        return auth()->check();
     }
 
     public function rules(): array

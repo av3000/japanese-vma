@@ -24,14 +24,13 @@ const guest: AuthValue = {
 	isAuthenticated: false,
 	isLoading: false,
 	sessionExpired: false,
-	token: null,
 	...authSpies,
 };
 
 export const authScenarios: Record<AuthScenario, AuthValue> = {
 	guest,
-	loading: { ...guest, isLoading: true, token: 'story-token' },
-	member: { ...guest, user: users.member, isAuthenticated: true, token: 'story-token' },
+	loading: { ...guest, isLoading: true },
+	member: { ...guest, user: users.member, isAuthenticated: true },
 };
 
 export const resolveAuth = (parameter: AuthParameter | undefined, scenario: AuthScenario): AuthValue => {

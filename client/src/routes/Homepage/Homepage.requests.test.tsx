@@ -70,9 +70,10 @@ const requestsTo = (path: string) =>
 
 beforeEach(() => {
 	vi.useFakeTimers();
-	localStorage.clear();
 	latestArticles = [];
-	vi.mocked(authMe).mockReset();
+	vi.mocked(authMe)
+		.mockReset()
+		.mockRejectedValue(Object.assign(new Error('401'), { response: { status: 401 } }));
 	vi.mocked(customInstance).mockReset();
 	vi.mocked(customInstance).mockImplementation((async (config: { url: string }) => {
 		if (config.url === '/articles') return page(latestArticles);
@@ -98,7 +99,6 @@ describe('Homepage requests', () => {
 	});
 
 	it('sends each list once for a signed-in visit, also after the session finishes restoring', async () => {
-		localStorage.setItem('token', 'stored-token');
 		vi.mocked(authMe).mockImplementation(
 			() =>
 				new Promise((resolve) =>
