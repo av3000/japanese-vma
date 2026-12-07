@@ -28,16 +28,13 @@ class AuthUserResourceOpenApiTest extends TestCase
         }
     }
 
-    public function test_auth_user_resource_token_pair_is_optional(): void
+    public function test_auth_user_resource_carries_no_token(): void
     {
         $schema = $this->apiJson()['components']['schemas']['AuthUserResource'];
 
-        // `me` returns this resource without a token, so a generated client that types the pair as
-        // guaranteed would be lying about every restored session.
-        $this->assertArrayHasKey('access_token', $schema['properties']);
-        $this->assertArrayHasKey('token_type', $schema['properties']);
-        $this->assertNotContains('access_token', $schema['required']);
-        $this->assertNotContains('token_type', $schema['required']);
+        // The session cookie is the credential, so the contract must not promise a token.
+        $this->assertArrayNotHasKey('access_token', $schema['properties']);
+        $this->assertArrayNotHasKey('token_type', $schema['properties']);
     }
 
     public function test_auth_endpoints_are_documented(): void

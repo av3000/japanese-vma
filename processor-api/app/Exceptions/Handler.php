@@ -3,16 +3,17 @@
 namespace App\Exceptions;
 
 use App\Domain\Shared\Exceptions\ValueObjectValidationException;
-use Illuminate\Database\QueryException;
+use App\Shared\Enums\HttpStatus;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+
 use Throwable;
 
-use App\Shared\Enums\HttpStatus;
 use function Sentry\captureException;
 use function Sentry\configureScope;
 
@@ -40,10 +41,9 @@ class Handler extends ExceptionHandler
     /**
      * Report or log an exception.
      *
-     * @param  \Throwable  $exception
-     * @return void
-     *
      * @throws \Exception
+     *
+     * @return void
      */
     public function report(Throwable $exception)
     {
@@ -53,7 +53,7 @@ class Handler extends ExceptionHandler
                 $scope->setTag('app_release', (string) config('app.release'));
                 $scope->setTag('exception_class', $exception::class);
 
-                if (app()->bound('request') && !app()->runningInConsole()) {
+                if (app()->bound('request') && ! app()->runningInConsole()) {
                     $request = request();
 
                     $scope->setContext('request', [
@@ -61,7 +61,7 @@ class Handler extends ExceptionHandler
                         'method' => $request->method(),
                     ]);
 
-                    $userId = auth('api')->id();
+                    $userId = (auth('sanctum')->id() ?? auth('api')->id());
                     if ($userId !== null) {
                         $scope->setUser([
                             'id' => (string) $userId,
@@ -79,11 +79,11 @@ class Handler extends ExceptionHandler
     /**
      * Render an exception into an HTTP response.
      *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \Throwable  $exception
-     * @return \Symfony\Component\HttpFoundation\Response
+     * @param \Illuminate\Http\Request $request
      *
      * @throws \Throwable
+     *
+     * @return \Symfony\Component\HttpFoundation\Response
      */
     public function render($request, Throwable $exception)
     {
@@ -95,7 +95,7 @@ class Handler extends ExceptionHandler
                 'detail' => 'One or more validation errors occurred',
                 'instance' => $request->path(),
                 'timestamp' => now()->toIso8601String(),
-                'errors' => $exception->errors()
+                'errors' => $exception->errors(),
             ], HttpStatus::UNPROCESSABLE_ENTITY->value);
         }
 
@@ -111,7 +111,7 @@ class Handler extends ExceptionHandler
                 'detail' => $exception->getMessage(),
                 'instance' => $request->path(),
                 'timestamp' => now()->toIso8601String(),
-                'errors' => $exception->getErrors() // Include specific errors from your VO exception
+                'errors' => $exception->getErrors(), // Include specific errors from your VO exception
             ], HttpStatus::UNPROCESSABLE_ENTITY->value);
         }
 
@@ -122,7 +122,7 @@ class Handler extends ExceptionHandler
                 'status' => HttpStatus::UNAUTHORIZED->value,
                 'detail' => 'Authentication required',
                 'instance' => $request->path(),
-                'timestamp' => now()->toIso8601String()
+                'timestamp' => now()->toIso8601String(),
             ], HttpStatus::UNAUTHORIZED->value);
         }
 
@@ -140,7 +140,7 @@ class Handler extends ExceptionHandler
                 'status' => HttpStatus::INTERNAL_SERVER_ERROR->value,
                 'detail' => 'A Server error occurred. Please try again later.',
                 'instance' => $request->path(),
-                'timestamp' => now()->toIso8601String()
+                'timestamp' => now()->toIso8601String(),
             ], HttpStatus::INTERNAL_SERVER_ERROR->value);
         }
 
@@ -161,7 +161,7 @@ class Handler extends ExceptionHandler
                     'status' => $statusCode,
                     'detail' => $exception->getMessage(),
                     'instance' => $request->path(),
-                    'timestamp' => now()->toIso8601String()
+                    'timestamp' => now()->toIso8601String(),
                 ], $httpStatusEnum?->value ?? $statusCode);
             }
 
@@ -195,7 +195,7 @@ class Handler extends ExceptionHandler
             'request_url' => $request->fullUrl(),
             'request_path' => $request->path(),
             'request_method' => $request->method(),
-            'user_id' => auth('api')->id(),
+            'user_id' => (auth('sanctum')->id() ?? auth('api')->id()),
             'app_env' => app()->environment(),
             'app_release' => config('app.release'),
             'exception_class' => $exception::class,

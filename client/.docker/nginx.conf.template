@@ -6,6 +6,41 @@ server {
     root   /usr/share/nginx/html;
     index  index.html;
 
+    # Forwards every /api request to the backend so the website and the API share one origin and
+    # the session cookie is first-party. Cookies and Set-Cookie headers pass through untouched.
+    location /api/ {
+        # API_UPSTREAM is the backend origin with no path, so the request URI is passed on as is.
+        # Holding it in a variable makes nginx resolve the name per request (cached for the
+        # `valid` time below) instead of pinning the IP it found at start-up.
+        set $api_upstream ${API_UPSTREAM};
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=30s ipv6=off;
+
+        proxy_pass $api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+
+        # Render routes by Host header and TLS server name, so both must name the backend.
+        proxy_set_header Host $proxy_host;
+        proxy_ssl_server_name on;
+
+        # The backend certificate must be valid for the backend host, signed by a public CA.
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 3;
+
+        # Passes on the client chain that Render's frontend edge built, which ends with the visitor's
+        # address. nginx adds no entry of its own, because its own $remote_addr is an internal Render
+        # address. The backend edge then appends nginx's public egress address, which the API trusts
+        # through TRUSTED_PROXIES so that it resolves the visitor for per-visitor rate limits.
+        proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+
+        # Same as PHP's default post_max_size, which the API image does not override.
+        client_max_body_size 8m;
+
+        # Longer than PHP's 30 second max_execution_time under Apache, so PHP answers first.
+        proxy_read_timeout 60s;
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
     }

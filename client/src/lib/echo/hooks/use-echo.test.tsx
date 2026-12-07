@@ -99,11 +99,11 @@ describe('useEcho is reactive to the provider configuring Echo', () => {
 		expect(spies.leave).toHaveBeenCalledTimes(1);
 	});
 
-	it('a token change disconnects the old instance and subscribes the new one exactly once', async () => {
+	it('signing out and back in disconnects the old instance and subscribes the new one exactly once', async () => {
 		const first = fakeEcho();
 		const second = fakeEcho();
 		vi.mocked(createEcho).mockReturnValueOnce(first.instance).mockReturnValueOnce(second.instance);
-		vi.mocked(useAuth).mockReturnValue({ isAuthenticated: true, token: 'token-a' } as never);
+		vi.mocked(useAuth).mockReturnValue({ isAuthenticated: true } as never);
 
 		const rendered = await renderWithAct(
 			<WebSocketProvider>
@@ -119,14 +119,16 @@ describe('useEcho is reactive to the provider configuring Echo', () => {
 		expect(first.spies.private).toHaveBeenCalledTimes(1);
 		expect(second.spies.private).not.toHaveBeenCalled();
 
-		vi.mocked(useAuth).mockReturnValue({ isAuthenticated: true, token: 'token-b' } as never);
-		await rendered.flush(() => {
-			rendered.rerender(
-				<WebSocketProvider>
-					<Subscriber />
-				</WebSocketProvider>,
-			);
-		});
+		for (const isAuthenticated of [false, true]) {
+			vi.mocked(useAuth).mockReturnValue({ isAuthenticated } as never);
+			await rendered.flush(() => {
+				rendered.rerender(
+					<WebSocketProvider>
+						<Subscriber />
+					</WebSocketProvider>,
+				);
+			});
+		}
 		await rendered.flush(async () => {
 			await Promise.resolve();
 		});
@@ -135,9 +137,8 @@ describe('useEcho is reactive to the provider configuring Echo', () => {
 		expect(createEcho).toHaveBeenCalledTimes(2);
 		expect(second.spies.private).toHaveBeenCalledTimes(1);
 		expect(first.spies.private).toHaveBeenCalledTimes(1);
-		expect(vi.mocked(createEcho).mock.calls[1][0]).toMatchObject({
-			auth: { headers: { Authorization: 'Bearer token-b' } },
-		});
+		expect(vi.mocked(createEcho).mock.calls[1][0]).toHaveProperty('authorizer');
+		expect(vi.mocked(createEcho).mock.calls[1][0]).not.toHaveProperty('auth');
 		expect(vi.mocked(createEcho).mock.calls[1][0]).not.toHaveProperty('cluster');
 
 		await rendered.unmount();

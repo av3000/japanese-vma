@@ -49,7 +49,7 @@ describe('axios 401 handling', () => {
 	// match on the last segment rather than on a `/v1/...` literal. The bare-path cases below are
 	// fixtures for that segment matching, not leftovers from the legacy routes RET-AUTH-01 retired -
 	// dropping them would narrow the guard to a `/v1/` prefix without any test noticing.
-	it.each(['/login', '/register', '/logout', '/v1/login', '/v1/register'])(
+	it.each(['/login', '/register', '/logout', '/v1/login', '/v1/register', '/v1/me'])(
 		'lets %s report its own 401',
 		async (url) => {
 			await rejectWith(unauthorized(url));
@@ -57,6 +57,24 @@ describe('axios 401 handling', () => {
 			expect(onUnauthorized).not.toHaveBeenCalled();
 		},
 	);
+
+	it('does not escalate a 401 on the current-user lookup, which is how a guest looks', async () => {
+		await rejectWith(unauthorized('/v1/me?x=1'));
+
+		expect(onUnauthorized).not.toHaveBeenCalled();
+	});
+
+	it('treats a 419 on a protected endpoint like an expired session', async () => {
+		await rejectWith({ response: { status: 419 }, config: { url: '/articles/1' } } as Partial<AxiosError>);
+
+		expect(onUnauthorized).toHaveBeenCalledTimes(1);
+	});
+
+	it('lets the self-handled endpoints report their own 419', async () => {
+		await rejectWith({ response: { status: 419 }, config: { url: '/v1/login' } } as Partial<AxiosError>);
+
+		expect(onUnauthorized).not.toHaveBeenCalled();
+	});
 
 	it('ignores non-401 failures', async () => {
 		await rejectWith({ response: { status: 500 }, config: { url: '/articles' } } as Partial<AxiosError>);

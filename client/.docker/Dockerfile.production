@@ -7,7 +7,7 @@ RUN npm ci
 
 COPY . .
 
-ARG VITE_API_URL
+ARG VITE_API_URL=""
 ARG VITE_SENTRY_DSN=""
 ARG VITE_SENTRY_ENVIRONMENT=""
 ARG VITE_SENTRY_RELEASE=""
@@ -24,13 +24,16 @@ ENV VITE_REVERB_HOST=$VITE_REVERB_HOST
 ENV VITE_REVERB_PORT=$VITE_REVERB_PORT
 ENV VITE_REVERB_SCHEME=$VITE_REVERB_SCHEME
 
-RUN test -n "$VITE_API_URL"
 RUN npm run build
 
 FROM nginx:1.27-alpine AS runtime
 
 ENV PORT=8080
+# Makes the image entrypoint export NGINX_LOCAL_RESOLVERS (read from /etc/resolv.conf) for the
+# `resolver` line of the nginx template.
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 
+COPY --chmod=755 .docker/05-require-api-upstream.sh /docker-entrypoint.d/05-require-api-upstream.sh
 COPY .docker/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/build /usr/share/nginx/html
 

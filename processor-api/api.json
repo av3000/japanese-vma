@@ -602,7 +602,7 @@
         "/register": {
             "post": {
                 "operationId": "auth.register",
-                "summary": "POST /api/v1/register\nRegister new user and return access token",
+                "summary": "POST /api/v1/register\nRegister a new user and sign them in to the browser session",
                 "tags": [
                     "Auth"
                 ],
@@ -670,7 +670,7 @@
         "/login": {
             "post": {
                 "operationId": "auth.login",
-                "summary": "POST /api/v1/login",
+                "summary": "POST /api/v1/login\nSign in with email and password; the session cookie set on the response is the credential",
                 "tags": [
                     "Auth"
                 ],
@@ -716,7 +716,7 @@
         "/logout": {
             "post": {
                 "operationId": "auth.logout",
-                "summary": "POST /api/v1/logout",
+                "summary": "POST /api/v1/logout\nSign out of the browser session, or revoke the Bearer token that made the request",
                 "tags": [
                     "Auth"
                 ],
@@ -4879,13 +4879,6 @@
                     },
                     "created_at": {
                         "type": "string"
-                    },
-                    "access_token": {
-                        "type": "string"
-                    },
-                    "token_type": {
-                        "type": "string",
-                        "const": "Bearer"
                     }
                 },
                 "required": [
