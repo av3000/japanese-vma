@@ -16,6 +16,7 @@ This guide maps which skills to use, in what order, for each kind of work in thi
 | `frontend-standards` | repo | Look up and cite the frontend rules: rule IDs, impact levels, Incorrect/Correct examples for `client/` |
 | `backend-standards` | repo | Look up and cite the backend rules: `ARCH-`, `CONTRACT-`, `RESULT-`, `DATA-` and `TEST-` IDs with examples for `processor-api/` |
 | `review-branch` | repo | Review the branch against its issues and the repo rules, with typed and rated findings |
+| `hand-off-to-human` | repo | Give the maintainer what they need to run and check finished work themselves: where the code is, setup steps, variables and where to set them, what to check |
 | `create-pull-request` | repo | Open the PR into `develop`, with an acceptance-criteria evidence table, risk, screenshots and verification |
 | `post-review-to-pr` | repo | Put a `review-branch` report on the PR as a pending review with inline comments |
 | `address-pr-review` | repo | Work through review comments on your PR: fix, clarify or decline each one, and reply to every thread |
@@ -102,6 +103,7 @@ grilling ─► write-issue ─► per slice: tdd ─► commit ─► review-br
 | A design question can't be settled by talking | `prototype` |
 | You need outside facts first (a library, an API, a hosting choice) | `research`, then take the file into `grilling` |
 | Code is hard to change and you want it healthier | `improve-frontend-codebase-architecture` or `codebase-design` → `write-issue` → main flow |
+| You finished an issue or a round of fixes, and the maintainer will test it on their own machine | `hand-off-to-human` |
 | A step needs a human: dashboard, secret, Render or GCP console | `wizard` |
 | You are writing or changing a skill, an `AGENTS.md` or this guide | `writing-for-agents`. Edit `.claude/skills/`, then run `bash scripts/sync-agent-skills.sh` and `node scripts/lint-agent-skills.mjs`. |
 | A merge or rebase stopped with conflicts | `resolving-merge-conflicts` |
