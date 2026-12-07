@@ -79,6 +79,23 @@ final class StudyServerRouteTest extends TestCase
         $this->assertStringNotContainsString('more tools to come', $instructions);
     }
 
+    /**
+     * Clients validate every result against the tool's advertised output schema, and JSON Schema
+     * applies `type` and `enum` separately: a field typed `["string", "null"]` whose enum lists only
+     * strings still rejects null. One such field made every word lookup fail in Claude Code,
+     * because no word has a level yet.
+     */
+    public function test_every_nullable_enum_in_an_output_schema_allows_null(): void
+    {
+        $tools = $this->rpc('tools/list')->assertOk()->json('result.tools');
+
+        foreach ($tools as $tool) {
+            foreach ($this->nullableEnums($tool['outputSchema'], $tool['name']) as $path => $enum) {
+                $this->assertContains(null, $enum, "{$path} allows null by type, so its enum must list null too");
+            }
+        }
+    }
+
     public function test_the_route_is_not_registered_when_the_setting_is_off(): void
     {
         $this->setStudyMcpEnabled('false');
@@ -99,6 +116,33 @@ final class StudyServerRouteTest extends TestCase
             'method' => $method,
             'params' => $params === [] ? (object) [] : $params,
         ], self::HEADERS);
+    }
+
+    /**
+     * Every schema node, at any depth, whose type includes null and which has an enum.
+     *
+     * @param array<string, mixed> $schema
+     *
+     * @return array<string, array<int, mixed>> the enum of each such node, keyed by its path
+     */
+    private function nullableEnums(array $schema, string $path): array
+    {
+        $found = [];
+        $types = (array) ($schema['type'] ?? []);
+
+        if (in_array('null', $types, true) && isset($schema['enum'])) {
+            $found[$path] = $schema['enum'];
+        }
+
+        foreach ($schema['properties'] ?? [] as $name => $property) {
+            $found += $this->nullableEnums($property, "{$path}.{$name}");
+        }
+
+        if (isset($schema['items']) && is_array($schema['items'])) {
+            $found += $this->nullableEnums($schema['items'], "{$path}[]");
+        }
+
+        return $found;
     }
 
     private function setStudyMcpEnabled(?string $value): void

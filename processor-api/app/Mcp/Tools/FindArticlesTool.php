@@ -114,7 +114,7 @@ class FindArticlesTool extends Tool
                     'title_en' => $schema->string()->nullable()->required(),
                     'preview_jp' => $schema->string()->description('The start of the Japanese text.')->required(),
                     'main_level' => $schema->string()
-                        ->enum(StudyLevel::names())
+                        ->enum(StudyLevel::namesOrNull())
                         ->nullable()
                         ->description('How hard the article is: the easiest level whose kanji, with every easier level, make up at least 90% of its kanji. Null when it has no kanji, or when too many are uncommon to reach 90%.')
                         ->required(),

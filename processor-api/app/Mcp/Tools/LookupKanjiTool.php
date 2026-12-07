@@ -115,7 +115,7 @@ class LookupKanjiTool extends Tool
                     'onyomi' => $schema->array()->items($schema->string())->description('Readings of Chinese origin, in katakana.')->required(),
                     'kunyomi' => $schema->array()->items($schema->string())->description('Readings of Japanese origin, in hiragana.')->required(),
                     'strokes' => $schema->integer()->description('How many strokes the character takes to write.')->required(),
-                    'level' => $schema->string()->enum(StudyLevel::names())->nullable()->required(),
+                    'level' => $schema->string()->enum(StudyLevel::namesOrNull())->nullable()->required(),
                     'grade' => $schema->integer()->description('The Japanese school grade that teaches it, or null.')->nullable()->required(),
                     'radicals' => $schema->array()->items($schema->string())->required(),
                     'example_words' => $schema->array()

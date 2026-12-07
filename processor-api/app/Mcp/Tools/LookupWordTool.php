@@ -110,7 +110,7 @@ class LookupWordTool extends Tool
                     'word' => $schema->string()->description('The headword.')->required(),
                     'reading' => $schema->string()->description('The reading in kana.')->required(),
                     'meanings' => $schema->array()->items($schema->string())->required(),
-                    'level' => $schema->string()->enum(StudyLevel::names())->nullable()->required(),
+                    'level' => $schema->string()->enum(StudyLevel::namesOrNull())->nullable()->required(),
                     'types' => $schema->array()->items($schema->string())->description('Parts of speech.')->required(),
                 ]))
                 ->required(),

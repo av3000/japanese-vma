@@ -114,7 +114,7 @@ class ReadArticleTool extends Tool
             'content_jp_truncated' => $schema->boolean()->description('Whether the Japanese text was cut.')->required(),
             'content_en_truncated' => $schema->boolean()->description('Whether the English text was cut.')->required(),
             'main_level' => $schema->string()
-                ->enum(StudyLevel::names())
+                ->enum(StudyLevel::namesOrNull())
                 ->nullable()
                 ->description('How hard the article is: the easiest level whose kanji, with every easier level, make up at least 90% of its kanji. Null when it has no kanji, or when too many are uncommon to reach 90%.')
                 ->required(),
@@ -132,7 +132,7 @@ class ReadArticleTool extends Tool
                 ->items($schema->object([
                     'word' => $schema->string()->required(),
                     'reading' => $schema->string()->required(),
-                    'level' => $schema->string()->enum(StudyLevel::names())->nullable()->description('Null when the word has no level.')->required(),
+                    'level' => $schema->string()->enum(StudyLevel::namesOrNull())->nullable()->description('Null when the word has no level.')->required(),
                     'meaning' => $schema->string()->description('The first meanings, separated by semicolons.')->required(),
                 ]))
                 ->required(),

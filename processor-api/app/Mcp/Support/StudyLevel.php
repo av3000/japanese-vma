@@ -51,4 +51,16 @@ enum StudyLevel: string
     {
         return array_column(self::cases(), 'value');
     }
+
+    /**
+     * The allowed values of a level an output schema returns, null included. JSON Schema checks
+     * `type` and `enum` separately, so `nullable()` alone still lets a client reject an item that
+     * has no level.
+     *
+     * @return array<int, string|null>
+     */
+    public static function namesOrNull(): array
+    {
+        return [...self::names(), null];
+    }
 }

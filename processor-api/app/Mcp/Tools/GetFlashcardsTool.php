@@ -152,7 +152,7 @@ class GetFlashcardsTool extends Tool
                     'answer' => $schema->string()->description('The one answer to show after the reply.')->required(),
                     'accepted_answers' => $schema->array()->items($schema->string())->description('Every reply that counts as right.')->required(),
                     'options' => $schema->array()->items($schema->string())->nullable()->description('Four choices in options mode, otherwise null.')->required(),
-                    'level' => $schema->string()->enum(StudyLevel::names())->nullable()->description('Null when the item has no level.')->required(),
+                    'level' => $schema->string()->enum(StudyLevel::namesOrNull())->nullable()->description('Null when the item has no level.')->required(),
                 ]))
                 ->required(),
             'total_items' => $schema->integer()->description('How many items the list has.')->required(),
