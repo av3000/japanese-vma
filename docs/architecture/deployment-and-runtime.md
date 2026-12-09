@@ -11,10 +11,12 @@ The production topology is intentionally cross-system:
 
 | Concern | Configured owner |
 |---|---|
-| Frontend verification and deploy | GitHub Actions |
-| Backend image build and orchestration | GitHub Actions (`backend-ci.yml`), image in GHCR |
-| One-off production tasks (migrate, data import, Passport client) | GitHub Actions (`backend-operations.yml`), `production` environment |
+| Pull request and `develop` checks | GitHub Actions: `Backend checks` (`backend-ci.yml`), `Frontend checks` (`frontend-ci.yml`) |
+| Frontend deploy | GitHub Actions: `Deploy frontend` (`frontend-deploy.yml`), image in GHCR, `production-frontend` environment |
+| Backend deploy and orchestration | GitHub Actions: `Deploy backend` (`backend-deploy.yml`), image in GHCR, `production-backend` environment |
+| One-off production tasks (migrate, data import, Passport client) | GitHub Actions: `Backend production tasks` (`backend-operations.yml`), `production` environment |
 | Backend web service | Render, pulling `ghcr.io/av3000/japanese-vma-processor-api` |
+| Website requests to the API | The frontend service's nginx forwards `/api/` to the backend web service, so the browser sees one origin (ADR 0004) |
 | Real-time transport (Laravel Reverb) | Render, always-on web service `japanese-vma-reverb` running the backend image with `php artisan reverb:start --host=0.0.0.0 --port=$PORT` (ADR 0002) |
 | Queue worker | Docker Compose (`processor-api/.deploy/worker/`); no production host deployed yet (#709) |
 | Shared Redis queue/cache coordination | Upstash Redis |
@@ -66,13 +68,30 @@ Configuration lives in platform variables, never in the repository:
 | Render Reverb service | `APP_KEY`, `APP_ENV=production`, `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_SERVER_HOST=0.0.0.0`, `REVERB_SERVER_PORT=$PORT`, `REVERB_ALLOWED_ORIGINS=<frontend origin>`, `REVERB_SCALING_ENABLED=false` |
 | Render API web service | `BROADCAST_DRIVER=reverb`, `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_HOST=<reverb hostname>`, `REVERB_PORT=443`, `REVERB_SCHEME=https`, and `QUEUE_CONNECTION=redis` |
 | Worker host (#709) | the same `REVERB_*` values |
-| GitHub repository variables (frontend) | `VITE_REVERB_APP_KEY`, `VITE_REVERB_HOST`, `VITE_REVERB_PORT=443`, `VITE_REVERB_SCHEME=https`; the workflow fails when the first two are missing |
+| GitHub repository variables (frontend) | `VITE_REVERB_APP_KEY`, `VITE_REVERB_HOST`, `VITE_REVERB_PORT=443`, `VITE_REVERB_SCHEME=https`; when the first two are missing, the release builds anyway and shows a warning that the build polls only |
 
 In production `allowed_origins` defaults to an empty list, so a Reverb service without `REVERB_ALLOWED_ORIGINS` refuses every browser rather than admitting all of them.
 
+### Sign-in and session
+
+The website signs in with an `HttpOnly` session cookie, and every website request reaches the API through the frontend's nginx (ADR 0004). Non-browser callers use Passport Bearer tokens on the backend's own host.
+
+| Where | Variables |
+|---|---|
+| Render frontend service | `API_UPSTREAM=<backend origin>`, for example `https://<backend>.onrender.com`. The container refuses to start without it. |
+| Render API web service | `SESSION_DRIVER=redis`, `SANCTUM_STATEFUL_DOMAINS=japanese-vma-client-latest.onrender.com`. `SESSION_SECURE_COOKIE` defaults to `true`; set it to `false` only for plain-HTTP local runs. |
+| Render API web service, session lifetime | `SESSION_LIFETIME=43200` (minutes, so 30 days of inactivity), which keeps sign-in lasting about as long as the old token did. The config default stays at 120. |
+| Render API web service, proxy trust | `TRUSTED_PROXIES=<the frontend service's outbound IP ranges from its Render dashboard>`, comma-separated. Required for per-visitor rate limits: without it every website guest resolves to nginx's egress address and shares one bucket. |
+| GitHub repository variables (frontend) | `CLIENT_VITE_API_URL` is no longer read: the client calls `/api` on its own origin. |
+| Render Reverb service | `REVERB_ALLOWED_ORIGINS` is unchanged, because the website's origin is unchanged. |
+
+The frontend deploy fails unless `<website>/api/health` answers through nginx and an anonymous `<website>/api/v1/me` call comes back with the `XSRF-TOKEN` cookie, which only a stateful request receives. The backend and the frontend change their sign-in contract together, so a release deploys both.
+
 ## Deployment Ordering
 
-The backend release runs: image build and smoke test, push to GHCR under the commit tag, migrations (only when migrations, seeders or the permission catalogue changed since the last successful release, and only after a reviewer of the `production` environment approves), moving `:latest` to the new image, the Render web deploy, then verification. A failed or rejected migration stops the release before `:latest` moves, so new web code never runs against an unmigrated schema, and the next release runs the migrations it left behind.
+Each app deploys from its own workflow, and every deploy is listed on GitHub's Deployments page under `production-frontend` or `production-backend`. Both deploy workflows can also be started by hand from the Actions tab to redeploy the current `master`. The production image build and smoke test are defined once per app (`backend-image.yml`, `frontend-image.yml`) and shared by the checks and the deploy, so the image that ships is the one that passed.
+
+The backend release runs: image build and smoke test, push to GHCR under the commit tag, migrations (only when migrations, seeders or the permission catalogue changed since the last successful `Deploy backend` run, and only after a reviewer of the `production` environment approves), moving `:latest` to the new image, the Render web deploy, then verification. A failed or rejected migration stops the release before `:latest` moves, so new web code never runs against an unmigrated schema, and the next release runs the migrations it left behind.
 
 No production worker is deployed yet, so nothing consumes the production queue. When it is (#709), the worker must be deployed and verified before the web deploy, so new web code never enqueues jobs that no compatible worker can run.
 
@@ -83,6 +102,20 @@ Any production change involving jobs, serialization, queue names, Redis behavior
 - the GitHub Actions release and operations workflows;
 - Render web configuration;
 - operational documentation.
+
+## Backend Container Start
+
+The production image (`processor-api/.docker/Dockerfile.ci`) starts through `processor-api/.docker/start-ci.sh`, not straight through Apache. On every start, with the environment Render has just injected, the script runs `php artisan optimize` (config, events, routes and views) and `php artisan filament:optimize` (Filament components and icons), then hands over to `apache2-foreground`. The caches are built at start, never at image build, because Render supplies its environment variables only at runtime.
+
+What follows from that:
+
+- **An environment change needs a redeploy.** The config cache holds the values from the start. Changing a variable on Render (database host, Redis URL, Passport keys, `TELESCOPE_ENABLED`) takes effect only when the service restarts. This also applies to `QUEUE_BLOCK_FOR`.
+- **OPcache no longer checks file timestamps** (`opcache.validate_timestamps=0`, set in `processor-api/.docker/opcache-ci.ini`). The code is baked into the image, so a running container never sees a changed file.
+- **A failed cache does not stop the container.** The script logs a warning and starts Apache anyway, slower but serving. Look for `framework caching failed` in the Render log.
+- **The Reverb service is not covered.** It overrides the start command (`php artisan reverb:start`), so it runs without these caches.
+- **Telescope is disabled in production.** `config/telescope.php` defaults `TELESCOPE_ENABLED` to `true`, so the Render API web service must set `TELESCOPE_ENABLED=false`, otherwise the query watcher records every query in memory on every request. The repository cannot show whether Render sets it; confirm it on the Render dashboard.
+
+The backend CI smoke test starts the image through the same script, so a broken start script fails the build before it is pushed.
 
 ## Local Runtime
 
@@ -116,7 +149,7 @@ neither has a v1 successor, and both are retained deliberately rather than pendi
 | Endpoint | Defined in | Role | Owner | Revisit when |
 | --- | --- | --- | --- | --- |
 | `GET api/health` | `processor-api/routes/api.php` | Container and orchestrator liveness probe. Consumed by the Compose healthchecks and the Render runtime, not by the frontend. | Deployment/runtime | The hosting platform stops polling it, or a versioned health contract is introduced for it. Changing its path or payload is a deploy-configuration change, not an API change. |
-| `POST api/broadcasting/auth` | `processor-api/app/Providers/BroadcastServiceProvider.php` | Laravel Echo private-channel authorization for the `App.User.{id}` and `last_operations.{uuid}` channels in `routes/channels.php`. Authorizes channel subscriptions, not sessions. | Async processing/broadcasting | Broadcasting is removed, or the channel authorization moves behind a versioned route. Its `auth:api` middleware is shared with the rest of the API, so Passport guard changes must consider it. |
+| `POST api/broadcasting/auth` | `processor-api/app/Providers/BroadcastServiceProvider.php` | Laravel Echo private-channel authorization for the `App.User.{id}` and `last_operations.{uuid}` channels in `routes/channels.php`. Authorizes channel subscriptions, not sessions. | Async processing/broadcasting | Broadcasting is removed, or the channel authorization moves behind a versioned route. It accepts the website's session cookie or a Passport Bearer token (`auth:sanctum,api`, like the rest of the API), and starts the session itself because it sits outside the `api` middleware group, so guard changes must consider it. |
 
 Because `Broadcast::routes()` registers its route from the service provider, edits to
 `routes/api.php` cannot remove it — but they also cannot be relied on to reveal it. Both endpoints
@@ -141,7 +174,7 @@ Repository evidence supports these checks:
 - frontend typecheck, tests, and build through commands in `client/package.json`;
 - backend health and route inspection through the Laravel container;
 - backend feature tests through the dedicated Docker test lane;
-- backend image smoke test and live verification through `backend-ci.yml`;
+- backend image smoke test and live verification through `backend-image.yml` and `backend-deploy.yml`;
 - worker behaviour through backend operational command tests.
 
 Provider-level verification remains an operational action. A documentation review cannot confirm:
@@ -164,8 +197,14 @@ Provider-level verification remains an operational action. A documentation revie
 
 - `AGENTS.md`
 - `.github/workflows/frontend-ci.yml`
+- `.github/workflows/frontend-image.yml`
+- `.github/workflows/frontend-deploy.yml`
 - `.github/workflows/backend-ci.yml`
+- `.github/workflows/backend-image.yml`
+- `.github/workflows/backend-deploy.yml`
 - `.github/workflows/backend-operations.yml`
+- `processor-api/.docker/Dockerfile.ci`
+- `processor-api/.docker/start-ci.sh`
 - `processor-api/docker-compose.yml`
 - `client/docker-compose.yml`
 - `processor-api/tests/Feature/OperationalRoutesTest.php`

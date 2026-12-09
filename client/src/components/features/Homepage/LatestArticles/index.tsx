@@ -56,9 +56,15 @@ export const LatestArticlesView: React.FC<LatestArticlesViewProps> = ({
 	</CompactListSection>
 );
 
-/** The four newest articles, from the same hook and options the Articles list uses. */
+/**
+ * The four newest articles, from the same hook and options the Articles list uses. It shows no
+ * processing status, so it is loaded once and never polled for one.
+ */
 export const LatestArticles: React.FC<{ className?: string }> = ({ className }) => {
-	const { articles, total, status, refetch } = useInfiniteArticles({ filters: LATEST_ARTICLES_FILTERS });
+	const { articles, total, status, refetch } = useInfiniteArticles({
+		filters: LATEST_ARTICLES_FILTERS,
+		pollProcessing: false,
+	});
 
 	return (
 		<LatestArticlesView

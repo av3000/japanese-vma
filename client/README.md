@@ -49,7 +49,7 @@ npm run dev
 
 Important local variables from `.env.example`:
 
-- `VITE_API_URL=http://localhost:8080`
+- `VITE_API_URL=` (empty: the client calls `/api` on its own origin, and the Vite dev server forwards it to the backend on `http://localhost:8080`, so the session cookie is first-party)
 - `VITE_SENTRY_DSN=`
 - `VITE_SENTRY_ENVIRONMENT=local`
 - `VITE_SENTRY_RELEASE=local-dev`
@@ -128,18 +128,22 @@ Rules:
 
 ## CI And Delivery
 
-Frontend verification and deployment are defined in the repository root workflow at `.github/workflows/frontend-ci.yml`.
+Frontend checks and deployment are defined in the repository root workflows.
 
-That workflow currently:
+`Frontend checks` (`.github/workflows/frontend-ci.yml`) runs on pull requests and `develop`:
 
 - uses Node 24 from `client/.nvmrc`
 - installs dependencies with `npm ci`
 - regenerates the Orval client from tracked `processor-api/api.json`
 - runs `npm run typecheck`, `npm run test:unit` and `npm run style:audit -- --check`
 - runs a production build with the required `VITE_*` variables
-- smoke-tests the production image
+- smoke-tests the production image when a pull request changes how it is built
+
+`Deploy frontend` (`.github/workflows/frontend-deploy.yml`) runs on a push to `master`, or by hand to redeploy:
+
+- builds and smoke-tests the production image (`.github/workflows/frontend-image.yml`, shared with the checks)
 - publishes the frontend image
-- triggers the Render deploy hook for production
+- triggers the Render deploy hook for production, listed on GitHub's Deployments page under `production-frontend`
 
 ## Notes For Contributors
 

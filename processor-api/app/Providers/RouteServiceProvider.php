@@ -96,7 +96,7 @@ class RouteServiceProvider extends ServiceProvider
 
         // The Header search counts (#383): its own bucket, so typing cannot use up `api`.
         RateLimiter::for('search-counts', function (Request $request) {
-            return Limit::perMinute(60)->by($request->user('api')?->id ?: $request->ip());
+            return Limit::perMinute(60)->by(($request->user('sanctum') ?? $request->user('api'))?->id ?: $request->ip());
         });
 
         // The study MCP server: public and unauthenticated, so one bucket per client address.

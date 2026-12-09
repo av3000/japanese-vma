@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { authLogin, authLogout, authMe } from '@/api/generated/auth/auth';
+import { authLogin, authLogout, authMe, authRegister } from '@/api/generated/auth/auth';
 import type { AuthUserResource } from '@/api/generated/model/authUserResource';
-import { fetchCurrentUser, loginSession, mapAuthUser, revokeSession } from './session';
+import axiosInstance from '@/services/axios';
+import { fetchCurrentUser, loginSession, mapAuthUser, registerSession, revokeSession } from './session';
 
 vi.mock('@/api/generated/auth/auth', () => ({
 	authLogin: vi.fn(),
@@ -9,6 +10,8 @@ vi.mock('@/api/generated/auth/auth', () => ({
 	authMe: vi.fn(),
 	authLogout: vi.fn(),
 }));
+
+vi.mock('@/services/axios', () => ({ default: { get: vi.fn() } }));
 
 const resource: AuthUserResource = {
 	id: 7,
@@ -39,40 +42,55 @@ describe('mapAuthUser', () => {
 			created_at: '2026-01-02T03:04:05+00:00',
 		});
 	});
-
-	it('keeps transport credentials out of the user object', () => {
-		const mapped = mapAuthUser({ ...resource, access_token: 'secret-token', token_type: 'Bearer' });
-
-		expect(mapped).not.toHaveProperty('access_token');
-		expect(mapped).not.toHaveProperty('token_type');
-		expect(mapped).not.toHaveProperty('is_admin');
-	});
 });
 
 describe('loginSession', () => {
-	it('splits the response into a user and a token', async () => {
-		vi.mocked(authLogin).mockResolvedValue({
-			success: true,
-			data: { ...resource, access_token: 'fresh-token', token_type: 'Bearer' },
-		});
-
-		await expect(loginSession({ email: 'sora@example.com', password: 'secret' })).resolves.toEqual({
-			user: mapAuthUser(resource),
-			accessToken: 'fresh-token',
-		});
+	beforeEach(() => {
+		vi.mocked(axiosInstance.get).mockReset().mockResolvedValue({});
+		vi.mocked(authLogin).mockReset();
+		vi.mocked(authRegister).mockReset();
 	});
 
-	it('fails loudly when the server omits the token', async () => {
+	it('fetches the CSRF cookie, then signs in and returns the user', async () => {
 		vi.mocked(authLogin).mockResolvedValue({ success: true, data: resource });
 
-		await expect(loginSession({ email: 'sora@example.com', password: 'secret' })).rejects.toThrow(
-			/no access token/i,
+		await expect(loginSession({ email: 'sora@example.com', password: 'secret' })).resolves.toEqual(
+			mapAuthUser(resource),
+		);
+
+		expect(axiosInstance.get).toHaveBeenCalledWith('sanctum/csrf-cookie');
+		expect(vi.mocked(axiosInstance.get).mock.invocationCallOrder[0]).toBeLessThan(
+			vi.mocked(authLogin).mock.invocationCallOrder[0],
+		);
+	});
+
+	it('does not sign in when the CSRF cookie request fails', async () => {
+		vi.mocked(axiosInstance.get).mockRejectedValue(new Error('Network Error'));
+
+		await expect(loginSession({ email: 'sora@example.com', password: 'secret' })).rejects.toThrow('Network Error');
+		expect(authLogin).not.toHaveBeenCalled();
+	});
+
+	it('fetches the CSRF cookie before registering', async () => {
+		vi.mocked(authRegister).mockResolvedValue({ success: true, data: resource });
+
+		await expect(
+			registerSession({
+				name: 'Sora',
+				email: 'sora@example.com',
+				password: 'secret',
+				password_confirmation: 'secret',
+			}),
+		).resolves.toEqual(mapAuthUser(resource));
+
+		expect(vi.mocked(axiosInstance.get).mock.invocationCallOrder[0]).toBeLessThan(
+			vi.mocked(authRegister).mock.invocationCallOrder[0],
 		);
 	});
 });
 
 describe('fetchCurrentUser', () => {
-	it('maps a token-less me payload', async () => {
+	it('maps the me payload', async () => {
 		vi.mocked(authMe).mockResolvedValue({ success: true, data: resource });
 
 		await expect(fetchCurrentUser()).resolves.toEqual(mapAuthUser(resource));

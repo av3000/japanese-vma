@@ -10,6 +10,6 @@ final readonly class RegisteredUserDTO
 {
     public function __construct(
         public DomainUser $user,
-        public string $accessToken,
-    ) {}
+    ) {
+    }
 }

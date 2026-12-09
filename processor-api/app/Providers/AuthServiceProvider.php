@@ -4,8 +4,12 @@ namespace App\Providers;
 
 use App\Application\Auth\Interfaces\Providers\ActorPermissionCheckerInterface;
 use App\Application\Auth\Interfaces\Providers\CurrentUserProviderInterface;
+use App\Application\Auth\Interfaces\Providers\SessionAuthenticatorInterface;
+use App\Infrastructure\Auth\Passport\ApiTokenGuard;
+use App\Infrastructure\Auth\Passport\LookupMemoisingTokenRepository;
 use App\Infrastructure\Auth\Providers\PassportCurrentUserProvider;
 use App\Infrastructure\Auth\Providers\SpatieActorPermissionChecker;
+use App\Infrastructure\Auth\Session\LaravelSessionAuthenticator;
 use App\Infrastructure\Persistence\Models\AdminActivity;
 use App\Infrastructure\Persistence\Models\Article;
 use App\Infrastructure\Persistence\Models\Catalogue;
@@ -28,7 +32,14 @@ use App\Policies\ProcessingStateAdminPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StudyMaterialAdminPolicy;
 use App\Policies\UserPolicy;
+use Illuminate\Auth\AuthManager;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
+use Illuminate\Support\Facades\Auth;
+use Laravel\Passport\ClientRepository;
+use Laravel\Passport\PassportUserProvider;
+use Laravel\Passport\TokenRepository;
+use Laravel\Sanctum\Sanctum;
+use League\OAuth2\Server\ResourceServer;
 use Spatie\Permission\Models\Role as SpatieRole;
 
 class AuthServiceProvider extends ServiceProvider
@@ -62,13 +73,41 @@ class AuthServiceProvider extends ServiceProvider
     public function boot()
     {
         $this->registerPolicies();
+
+        // Sanctum only supplies the session guard here. Passport issues every Bearer token, so the
+        // `sanctum` guard must never look a token up in its own `personal_access_tokens` table.
+        Sanctum::getAccessTokenFromRequestUsing(static fn (): ?string => null);
+
+        // Passport registers its own `passport` guard when the auth manager resolves. Registering
+        // ours from boot() runs after it, so the `api` guard resolves to the lighter ApiTokenGuard.
+        Auth::resolved(function (AuthManager $auth): void {
+            $auth->extend('passport', function ($app, string $name, array $config): ApiTokenGuard {
+                return tap(new ApiTokenGuard(
+                    $app->make(ResourceServer::class),
+                    new PassportUserProvider(Auth::createUserProvider($config['provider']), $config['provider']),
+                    $app->make(TokenRepository::class),
+                    $app->make(ClientRepository::class),
+                    $app->make('encrypter'),
+                    $app->make('request'),
+                ), function (ApiTokenGuard $guard) use ($app): void {
+                    $app->refresh('request', $guard, 'setRequest');
+                });
+            });
+        });
     }
 
     public function register()
     {
+        $this->app->singleton(TokenRepository::class, LookupMemoisingTokenRepository::class);
+
         $this->app->bind(
             CurrentUserProviderInterface::class,
             PassportCurrentUserProvider::class,
+        );
+
+        $this->app->bind(
+            SessionAuthenticatorInterface::class,
+            LaravelSessionAuthenticator::class,
         );
 
         $this->app->bind(

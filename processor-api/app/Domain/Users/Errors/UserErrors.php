@@ -53,17 +53,6 @@ class UserErrors
         );
     }
 
-    public static function tokenGenerationFailed(): ResultError
-    {
-        return new ResultError(
-            code: 'Users.TokenGenerationFailed',
-            status: HttpStatus::INTERNAL_SERVER_ERROR,
-            description: 'Token generation failed',
-            detail: 'Failed to generate authentication token',
-            errorMessage: 'Failed to generate authentication token',
-        );
-    }
-
     // Login
     public static function invalidCredentials(): ResultError
     {
@@ -84,6 +73,17 @@ class UserErrors
             description: 'Login failed',
             detail: 'An unexpected error occurred during login',
             errorMessage: 'An unexpected error occurred during login',
+        );
+    }
+
+    public static function sessionUnavailable(): ResultError
+    {
+        return new ResultError(
+            code: 'Users.SessionUnavailable',
+            status: HttpStatus::BAD_REQUEST,
+            description: 'Session unavailable',
+            detail: 'Signing in needs a browser session from the website. Other callers use a Passport token.',
+            errorMessage: 'Signing in needs a browser session from the website. Other callers use a Passport token.',
         );
     }
 

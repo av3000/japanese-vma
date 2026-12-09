@@ -1,27 +1,26 @@
-name: Frontend CI
+name: Frontend checks
 
 # What runs when (#687):
 # - pull request: `checks` and `stories` in parallel. `image` only when the PR touches what the
-#   production image is made of (client/.docker, the npm manifests, this file).
+#   production image is made of (client/.docker, the npm manifests, this file, the shared image
+#   workflow).
 # - push to develop or an epic branch: `warm-cache` only. No tests: the PR already ran them.
 #   It saves the dependency caches where later PRs can restore them.
-# - push to the default branch (a release): `image` builds the production image once, smoke-tests
-#   it, pushes that same image to GHCR, then `deploy-production` triggers Render. The checks are
-#   not re-run: the release PR into the default branch ran them on the same merged tree.
+# Releases are deployed by `Deploy frontend` (frontend-deploy.yml), not here.
 #
 # Caches: a run can restore only caches saved on its own ref, its PR's base branch and the
 # default branch. Caches saved by a PR are visible to re-runs of that PR alone, so PRs restore
-# and never save; push runs save.
+# and never save; push runs save, and `Deploy frontend` saves on the default branch.
 on:
   push:
     branches:
       - develop
-      - master
       - "feature/**"
     paths:
       - "client/**"
       - "processor-api/api.json"
       - ".github/workflows/frontend-ci.yml"
+      - ".github/workflows/frontend-image.yml"
   pull_request:
     branches:
       - develop
@@ -31,25 +30,15 @@ on:
       - "client/**"
       - "processor-api/api.json"
       - ".github/workflows/frontend-ci.yml"
+      - ".github/workflows/frontend-image.yml"
 
-# A new push to a PR cancels that PR's older run. Push runs are never cancelled, so a release is
-# not stopped between publishing the image and triggering the deploy.
+# A new push to a PR cancels that PR's older run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The Render deploy hook is read from `secrets.RENDER_DEPLOY_HOOK_URL` and passed through
-# `env:`, so it is masked in run logs (finding H1 in
-# docs/architecture/ci-and-containers-audit.md). Regenerate the hook in the Render dashboard
-# once, to invalidate the value that earlier runs printed while it lived in `vars`.
-
 permissions:
   contents: read
-
-env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository_owner }}/japanese-vma-client
-  SMOKE_IMAGE: japanese-vma-client:${{ github.sha }}
 
 jobs:
   checks:
@@ -63,13 +52,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Ensure frontend build variable exists
+      - name: Check real-time transport variables
         run: |
-          if [ -z "${{ vars.CLIENT_VITE_API_URL }}" ]; then
-            echo "CLIENT_VITE_API_URL repository variable is required."
-            exit 1
-          fi
-
           # Real-time transport variables (ADR 0002, #262) are NOT required here. These checks
           # run on every pull request, and the Reverb service does not exist yet (#331), so
           # demanding them would block unrelated work. The release build refuses to run without
@@ -102,7 +86,6 @@ jobs:
 
       - name: Typecheck
         env:
-          VITE_API_URL: ${{ vars.CLIENT_VITE_API_URL }}
           VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
           VITE_REVERB_HOST: ${{ vars.VITE_REVERB_HOST }}
           VITE_REVERB_PORT: ${{ vars.VITE_REVERB_PORT || '443' }}
@@ -126,7 +109,6 @@ jobs:
       # ESLint during it, so this step is also where frontend lint is enforced.
       - name: Build
         env:
-          VITE_API_URL: ${{ vars.CLIENT_VITE_API_URL }}
           VITE_SENTRY_ENVIRONMENT: ci
           VITE_SENTRY_RELEASE: ${{ github.sha }}
           VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
@@ -217,7 +199,7 @@ jobs:
   # would push useful caches out of the repository's 10 GB limit.
   cache-target:
     name: Check cache target
-    if: github.event_name == 'push' && github.ref_name != github.event.repository.default_branch
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
@@ -313,7 +295,8 @@ jobs:
       image: ${{ steps.files.outputs.image }}
     steps:
       # The image's own inputs: the Dockerfile and nginx template, the dependencies `npm ci`
-      # installs inside Alpine (they can differ from the runner's), and this workflow.
+      # installs inside Alpine (they can differ from the runner's), this workflow, and the shared
+      # image workflow.
       - name: Check changed files
         id: files
         env:
@@ -323,192 +306,19 @@ jobs:
         run: |
           changed="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
 
-          if printf '%s\n' "$changed" | grep -Eq '^(client/\.docker/|client/package(-lock)?\.json$|\.github/workflows/frontend-ci\.yml$)'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(client/\.docker/|client/package(-lock)?\.json$|\.github/workflows/frontend-(ci|image)\.yml$)'; then
             echo "image=true" >> "$GITHUB_OUTPUT"
           else
             echo "No image inputs changed; the production image build is skipped."
             echo "image=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Builds and smoke-tests the production image, without publishing it, when `image-changes` found
+  # image changes. `Deploy frontend` publishes and deploys it on a release.
   image:
     name: Production image
     needs: image-changes
-    # `!cancelled()` lets this run on a push, where `image-changes` is skipped.
-    if: >-
-      !cancelled() && (
-        (github.event_name == 'pull_request' && needs.image-changes.outputs.image == 'true') ||
-        (github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-      )
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IS_RELEASE: ${{ github.event_name == 'push' }}
-    defaults:
-      run:
-        working-directory: client
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Ensure build variable exists
-        run: |
-          if [ -z "${{ vars.CLIENT_VITE_API_URL }}" ]; then
-            echo "CLIENT_VITE_API_URL repository variable is required."
-            exit 1
-          fi
-
-      - name: Ensure production frontend variables exist
-        if: env.IS_RELEASE == 'true'
-        run: |
-          if [ -z "${{ vars.VITE_SENTRY_DSN }}" ]; then
-            echo "VITE_SENTRY_DSN repository variable is required."
-            exit 1
-          fi
-
-          for name in VITE_REVERB_APP_KEY VITE_REVERB_HOST; do
-            eval "value=\$$name"
-            if [ -z "$value" ]; then
-              echo "$name repository variable is required."
-              exit 1
-            fi
-          done
-
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "RENDER_DEPLOY_HOOK_URL secret is required."
-            exit 1
-          fi
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-          VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
-          VITE_REVERB_HOST: ${{ vars.VITE_REVERB_HOST }}
-
-      # The Docker build context needs the generated API client, which is gitignored, so Orval
-      # runs here first.
-      - name: Setup Node.js
-        id: setup-node
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: client/.nvmrc
-
-      - name: Restore node_modules
-        id: node-modules-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: client/node_modules
-          key: node-modules-${{ runner.os }}-node${{ steps.setup-node.outputs.node-version }}-${{ hashFiles('client/package-lock.json') }}
-
-      - name: Install dependencies
-        if: steps.node-modules-cache.outputs.cache-hit != 'true'
-        run: npm ci --no-audit --no-fund
-
-      # Releases save to the default branch, whose caches every branch can restore.
-      - name: Save node_modules
-        if: env.IS_RELEASE == 'true' && steps.node-modules-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: client/node_modules
-          key: ${{ steps.node-modules-cache.outputs.cache-primary-key }}
-
-      - name: Generate Orval client
-        run: npm run orval:file
-
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      # `load: true` puts the image in the local daemon for the smoke test. On a release, that
-      # same image is then tagged and pushed, so the image that passed the smoke test is the one
-      # that ships. The Dockerfile copies package*.json before `RUN npm ci` and the source after
-      # it, so source-only changes keep the install layer. Layers are written to the GitHub
-      # Actions cache on releases only.
-      - name: Build production image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./client
-          file: ./client/.docker/Dockerfile.production
-          push: false
-          load: true
-          tags: ${{ env.SMOKE_IMAGE }}
-          build-args: |
-            VITE_API_URL=${{ vars.CLIENT_VITE_API_URL }}
-            VITE_SENTRY_DSN=${{ vars.VITE_SENTRY_DSN }}
-            VITE_SENTRY_ENVIRONMENT=${{ github.event_name == 'push' && 'production' || 'ci' }}
-            VITE_SENTRY_RELEASE=${{ github.sha }}
-            VITE_REVERB_APP_KEY=${{ vars.VITE_REVERB_APP_KEY }}
-            VITE_REVERB_HOST=${{ vars.VITE_REVERB_HOST }}
-            VITE_REVERB_PORT=${{ vars.VITE_REVERB_PORT || '443' }}
-            VITE_REVERB_SCHEME=${{ vars.VITE_REVERB_SCHEME || 'https' }}
-          cache-from: type=gha,scope=frontend
-          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=frontend' || '' }}
-
-      # Proves the nginx template starts on $PORT, the build output is served, and the SPA
-      # fallback answers a deep link with index.html instead of a 404.
-      - name: Smoke test production image
-        run: |
-          docker rm -f japanese-vma-client-smoke >/dev/null 2>&1 || true
-          trap 'docker rm -f japanese-vma-client-smoke >/dev/null 2>&1 || true' EXIT
-
-          docker run -d --name japanese-vma-client-smoke -e PORT=8080 -p 18080:8080 "$SMOKE_IMAGE"
-
-          for attempt in $(seq 1 30); do
-            root_status="$(curl -s -o smoke-root.html -w "%{http_code}" http://127.0.0.1:18080/ || true)"
-
-            if [ "$root_status" = "200" ] && grep -q 'id="root"' smoke-root.html; then
-              break
-            fi
-
-            if [ "$attempt" -eq 30 ]; then
-              docker logs japanese-vma-client-smoke || true
-              [ -f smoke-root.html ] && cat smoke-root.html
-              exit 1
-            fi
-
-            sleep 2
-          done
-
-          nested_status="$(curl -s -o smoke-route.html -w "%{http_code}" http://127.0.0.1:18080/articles/test || true)"
-
-          if [ "$nested_status" != "200" ] || ! grep -q 'id="root"' smoke-route.html; then
-            docker logs japanese-vma-client-smoke || true
-            [ -f smoke-route.html ] && cat smoke-route.html
-            exit 1
-          fi
-
-      - name: Log in to GHCR
-        if: env.IS_RELEASE == 'true'
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Push frontend image
-        if: env.IS_RELEASE == 'true'
-        run: |
-          for tag in "sha-$GITHUB_SHA" latest; do
-            docker tag "$SMOKE_IMAGE" "$REGISTRY/$IMAGE_NAME:$tag"
-            docker push "$REGISTRY/$IMAGE_NAME:$tag"
-          done
-
-  deploy-production:
-    name: Deploy production frontend
-    runs-on: ubuntu-latest
-    needs: image
-    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    permissions:
-      contents: read
-    steps:
-      - name: Ensure production deploy hook exists
-        run: |
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "RENDER_DEPLOY_HOOK_URL secret is required."
-            exit 1
-          fi
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-
-      - name: Trigger Render deploy
-        run: curl --fail --silent --show-error -X POST "$RENDER_DEPLOY_HOOK_URL"
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+    if: needs.image-changes.outputs.image == 'true'
+    uses: ./.github/workflows/frontend-image.yml
+    with:
+      publish: false

@@ -16,6 +16,7 @@ vi.mock('react-router-dom', async () => {
 	return { ...actual, useNavigate: () => navigate };
 });
 
+vi.mock('@/services/axios', () => ({ default: { get: vi.fn().mockResolvedValue({}) } }));
 vi.mock('@/api/generated/auth/auth', () => ({
 	authLogin: vi.fn(),
 	authRegister: vi.fn(),
@@ -33,8 +34,6 @@ const signedIn: AuthLogin200 = {
 		roles: [],
 		is_admin: false,
 		created_at: '2026-01-02T03:04:05+00:00',
-		access_token: 'fresh-token',
-		token_type: 'Bearer',
 	},
 };
 
@@ -102,7 +101,7 @@ describe('Login page', () => {
 		await fillAndSubmit(view, { email: ' sora@example.com ', password: 'secret' });
 
 		expect(authLogin).toHaveBeenCalledWith({ email: 'sora@example.com', password: 'secret' });
-		expect(localStorage.getItem('token')).toBe('fresh-token');
+		expect(localStorage.length).toBe(0);
 		expect(navigate).toHaveBeenCalledTimes(1);
 		expect(navigate).toHaveBeenCalledWith('/', { replace: true });
 

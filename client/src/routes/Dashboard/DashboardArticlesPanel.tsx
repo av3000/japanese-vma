@@ -22,8 +22,16 @@ import {
 import { useDashboardDelete } from './useDashboardDelete';
 import { useDashboardKeyword } from './useDashboardKeyword';
 
+/**
+ * Whether the list request may be sent. `empty`: the owner's article count is 0, so the list is
+ * known to be empty and nothing is requested. `waiting`: the count has not arrived yet.
+ */
+export type ArticleListGate = 'waiting' | 'empty' | 'open';
+
 interface DashboardArticlesPanelProps {
 	user: User;
+	/** Defaults to `open`: a panel rendered without the dashboard's count loads its list. */
+	listGate?: ArticleListGate;
 	view: DashboardViewState;
 	onViewChange: DashboardViewChange;
 }
@@ -81,7 +89,12 @@ const emptyArticles = (q: string, status: ArticleStatusFilter): DataTableEmpty =
 };
 
 /** The Articles tab: the signed-in user's own articles, with search and an approval filter. */
-const DashboardArticlesPanel: React.FC<DashboardArticlesPanelProps> = ({ user, view, onViewChange }) => {
+const DashboardArticlesPanel: React.FC<DashboardArticlesPanelProps> = ({
+	user,
+	view,
+	onViewChange,
+	listGate = 'open',
+}) => {
 	const commitKeyword = useCallback((q: string) => onViewChange({ q }, { replace: true }), [onViewChange]);
 	const { draft, setDraft, applyNow } = useDashboardKeyword(view.q, commitKeyword);
 
@@ -89,7 +102,9 @@ const DashboardArticlesPanel: React.FC<DashboardArticlesPanelProps> = ({ user, v
 		() => dashboardArticleFilters(user.uuid, view.q, view.status),
 		[user.uuid, view.q, view.status],
 	);
-	const { articles, ...query } = useInfiniteArticles({ filters });
+	const { articles, ...loaded } = useInfiniteArticles({ filters, enabled: listGate === 'open' });
+	// A list known to be empty is not "loading", although its query never ran.
+	const query = listGate === 'empty' ? { ...loaded, isPending: false, isError: false, total: 0 } : loaded;
 
 	const deleteMutation = useDeleteArticleMutation();
 	const { summaryRef, deleteModal, target, deleteFailed, isDeleting, requestDelete, confirmDelete } =

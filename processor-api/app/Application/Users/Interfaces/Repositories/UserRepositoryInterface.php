@@ -44,13 +44,6 @@ interface UserRepositoryInterface
     ): array;
 
     /**
-     * Generate API access token for user
-     *
-     * @return string Access token
-     */
-    public function generateAccessToken(UserId $userId): string;
-
-    /**
      * Revoke a specific access token
      */
     public function revokeToken(UserId $userId, string $tokenId): void;

@@ -286,7 +286,7 @@ php artisan boost:update
 
 Production behavior spans more than just Render:
 
--   `.github/workflows/backend-ci.yml` builds, verifies and publishes the backend image to GHCR, then deploys it
+-   `Deploy backend` (`.github/workflows/backend-deploy.yml`) builds, verifies and publishes the backend image to GHCR, then deploys it; `Backend checks` (`.github/workflows/backend-ci.yml`) runs the tests on pull requests
 -   the worker runtime is deployed separately; no production worker host is deployed yet (#709)
 -   Render serves the live backend web application
 -   Upstash Redis is used for live queue and cache coordination

@@ -169,7 +169,7 @@ class LegacyPostRouteRetirementTest extends TestCase
         }
 
         $this->assertEqualsCanonicalizing(
-            ['api/health', 'api/broadcasting/auth'],
+            ['api/health', 'api/broadcasting/auth', 'api/sanctum/csrf-cookie'],
             array_values(array_unique($nonV1)),
             'A non-v1 route is registered under the api prefix; every legacy family has been retired.'
         );

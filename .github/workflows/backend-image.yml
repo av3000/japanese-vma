@@ -1,0 +1,127 @@
+name: Backend image
+
+# Builds the production backend image once and smoke-tests it. `Backend checks` calls it on pull
+# requests that change how the image is built, without publishing. `Deploy backend` calls it with
+# `publish: true`, which uploads that same tested image to GHCR under its commit tag, so production
+# gets exactly what passed the tests.
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: Push the tested image to GHCR as `sha-<commit>` and write the build cache.
+        required: false
+        default: false
+        type: boolean
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/japanese-vma-processor-api
+  SMOKE_IMAGE: japanese-vma-processor-api:${{ github.sha }}
+
+jobs:
+  image:
+    name: Build and smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Builds the image and keeps it on the runner (`load: true`) instead of uploading it, so the
+      # next steps can start it and test it. Build layers are cached between runs: pull requests
+      # read the cache, and only published builds write to it.
+      - name: Build production image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./processor-api
+          file: ./processor-api/.docker/Dockerfile.ci
+          pull: true
+          push: false
+          load: true
+          tags: ${{ env.SMOKE_IMAGE }}
+          cache-from: type=gha,scope=backend
+          cache-to: ${{ inputs.publish && 'type=gha,mode=max,scope=backend' || '' }}
+
+      # Fails when the PHP Redis extension is missing. Without it the image still starts and
+      # answers HTTP, so the smoke test below would pass, but every queue and cache call to Redis
+      # would fail in production.
+      - name: Check PHP extensions
+        run: |
+          if ! docker run --rm "$SMOKE_IMAGE" php -m | grep -qx 'redis'; then
+            echo "Redis PHP extension is missing from the production image."
+            exit 1
+          fi
+
+      # Starts the image through its start script (which builds the framework caches) with production
+      # settings and an empty SQLite database, then fails unless
+      # the home page renders and /api/health answers {"ok":true} within a minute.
+      - name: Smoke test production image
+        run: |
+          smoke_env_file="$(mktemp)"
+          docker rm -f processor-api-smoke >/dev/null 2>&1 || true
+          trap 'rm -f "$smoke_env_file"; docker rm -f processor-api-smoke >/dev/null 2>&1 || true' EXIT
+
+          printf '%s\n' \
+            "APP_ENV=production" \
+            "APP_DEBUG=false" \
+            "APP_RELEASE=$GITHUB_SHA" \
+            "APP_KEY=base64:$(openssl rand -base64 32)" \
+            "APP_URL=http://127.0.0.1:18080" \
+            "LOG_CHANNEL=stderr" \
+            "LOG_LEVEL=warning" \
+            "DB_CONNECTION=sqlite" \
+            "DB_DATABASE=/tmp/database.sqlite" \
+            "CACHE_DRIVER=file" \
+            "SESSION_DRIVER=file" \
+            "SENTRY_ENVIRONMENT=ci" \
+            "SENTRY_RELEASE=$GITHUB_SHA" \
+            "QUEUE_CONNECTION=sync" \
+            > "$smoke_env_file"
+
+          docker run -d --name processor-api-smoke -p 18080:80 \
+            --env-file "$smoke_env_file" \
+            "$SMOKE_IMAGE" \
+            sh -lc "touch /tmp/database.sqlite && exec start-ci"
+
+          for attempt in $(seq 1 30); do
+            root_status="$(curl -s -o smoke-root.html -w "%{http_code}" http://127.0.0.1:18080/ || true)"
+
+            if [ "$root_status" = "200" ] && grep -q 'id="root"' smoke-root.html; then
+              break
+            fi
+
+            if [ "$attempt" -eq 30 ]; then
+              docker logs processor-api-smoke || true
+              [ -f smoke-root.html ] && cat smoke-root.html
+              exit 1
+            fi
+
+            sleep 2
+          done
+
+          health_status="$(curl -s -o smoke-health.json -w "%{http_code}" http://127.0.0.1:18080/api/health || true)"
+
+          if [ "$health_status" != "200" ] || ! grep -q '"ok":true' smoke-health.json; then
+            docker logs processor-api-smoke || true
+            [ -f smoke-health.json ] && cat smoke-health.json
+            exit 1
+          fi
+
+      - name: Log in to GHCR
+        if: inputs.publish
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Uploads the tested image under its commit tag only. Render deploys `:latest`, which
+      # `Deploy backend` moves to this image once the database is migrated, so Render never runs
+      # code whose migrations have not run.
+      - name: Push backend image
+        if: inputs.publish
+        run: |
+          docker tag "$SMOKE_IMAGE" "$REGISTRY/$IMAGE_NAME:sha-$GITHUB_SHA"
+          docker push "$REGISTRY/$IMAGE_NAME:sha-$GITHUB_SHA"

@@ -46,6 +46,12 @@ RUN mkdir -p \
 
 COPY .docker/apache-ci.conf /etc/apache2/sites-available/000-default.conf
 
+# OPcache is already enabled by the base image; this only stops it checking file timestamps.
+COPY .docker/opcache-ci.ini /usr/local/etc/php/conf.d/zz-opcache-ci.ini
+
+COPY .docker/start-ci.sh /usr/local/bin/start-ci
+RUN chmod +x /usr/local/bin/start-ci
+
 EXPOSE 80
 
-CMD ["apache2-foreground"]
+CMD ["start-ci"]

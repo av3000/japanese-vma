@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authLogin, authLogout, authMe, authRegister } from '@/api/generated/auth/auth';
 import type { AuthUserResource } from '@/api/generated/model/authUserResource';
 import { useAuth } from '@/hooks/useAuth';
+import axiosInstance from '@/services/axios';
 import { renderWithAct } from '@/test/renderWithAct';
 import { AuthProvider } from './auth-provider';
 
@@ -23,6 +24,8 @@ vi.mock('@/api/generated/auth/auth', () => ({
 	authLogout: vi.fn(),
 }));
 
+vi.mock('@/services/axios', () => ({ default: { get: vi.fn() } }));
+
 const authUser = (overrides: Partial<AuthUserResource> = {}): AuthUserResource => ({
 	id: 7,
 	uuid: 'user-uuid',
@@ -33,6 +36,9 @@ const authUser = (overrides: Partial<AuthUserResource> = {}): AuthUserResource =
 	created_at: '2026-01-02T03:04:05+00:00',
 	...overrides,
 });
+
+const unauthorizedResponse = () =>
+	Object.assign(new Error('Request failed with status code 401'), { response: { status: 401 } });
 
 const snapshots: ReturnType<typeof useAuth>[] = [];
 
@@ -69,6 +75,8 @@ describe('AuthProvider', () => {
 		vi.mocked(authRegister).mockReset();
 		vi.mocked(authMe).mockReset();
 		vi.mocked(authLogout).mockReset();
+		vi.mocked(axiosInstance.get).mockReset().mockResolvedValue({});
+		vi.mocked(authMe).mockRejectedValue(unauthorizedResponse());
 		localStorage.clear();
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 	});
@@ -78,19 +86,7 @@ describe('AuthProvider', () => {
 	});
 
 	describe('startup', () => {
-		it('initializes anonymous without calling the API when no token is stored', async () => {
-			const view = await renderAuthProvider();
-
-			expect(latest().isAuthenticated).toBe(false);
-			expect(latest().isLoading).toBe(false);
-			expect(latest().token).toBeNull();
-			expect(authMe).not.toHaveBeenCalled();
-
-			await view.unmount();
-		});
-
-		it('restores the session from a valid stored token', async () => {
-			localStorage.setItem('token', 'stored-token');
+		it('restores the signed-in user from /me on load, and stores nothing', async () => {
 			vi.mocked(authMe).mockResolvedValue({ success: true, data: authUser() });
 
 			const view = await renderAuthProvider();
@@ -98,9 +94,7 @@ describe('AuthProvider', () => {
 			expect(authMe).toHaveBeenCalledTimes(1);
 			expect(latest().isAuthenticated).toBe(true);
 			expect(latest().isLoading).toBe(false);
-			expect(latest().token).toBe('stored-token');
-			// The mapper owns the wire-to-UI translation: camelCase admin flag, role names only, and
-			// no credential fields riding along on the user object.
+			// The mapper owns the wire-to-UI translation: camelCase admin flag and role names only.
 			expect(latest().user).toEqual({
 				id: 7,
 				uuid: 'user-uuid',
@@ -114,34 +108,44 @@ describe('AuthProvider', () => {
 			await view.unmount();
 		});
 
-		it('discards a stored token the server rejects', async () => {
-			localStorage.setItem('token', 'stale-token');
-			vi.mocked(authMe).mockRejectedValue(new Error('Unauthenticated.'));
+		it("a guest's 401 from /me leaves a guest and does not navigate", async () => {
+			const view = await renderAuthProvider();
+
+			expect(authMe).toHaveBeenCalledTimes(1);
+			expect(latest().user).toBeNull();
+			expect(latest().isAuthenticated).toBe(false);
+			expect(latest().isLoading).toBe(false);
+			expect(latest().sessionExpired).toBe(false);
+			expect(navigate).not.toHaveBeenCalled();
+
+			await view.unmount();
+		});
+
+		it('stays a guest when /me fails for another reason', async () => {
+			vi.mocked(authMe).mockRejectedValue(new Error('Network Error'));
 
 			const view = await renderAuthProvider();
 
 			expect(latest().isAuthenticated).toBe(false);
 			expect(latest().isLoading).toBe(false);
-			expect(latest().token).toBeNull();
-			expect(localStorage.getItem('token')).toBeNull();
 
 			await view.unmount();
 		});
 	});
 
 	describe('login and register', () => {
-		it('signs in through the generated login client', async () => {
-			vi.mocked(authLogin).mockResolvedValue({
-				success: true,
-				data: authUser({ access_token: 'fresh-token', token_type: 'Bearer' }),
-			});
+		it('fetches the CSRF cookie, then signs in, and stores nothing', async () => {
+			vi.mocked(authLogin).mockResolvedValue({ success: true, data: authUser() });
 
 			const view = await renderAuthProvider();
 			await view.flush(() => latest().login({ email: 'sora@example.com', password: 'secret' }));
 
 			expect(authLogin).toHaveBeenCalledWith({ email: 'sora@example.com', password: 'secret' });
-			expect(localStorage.getItem('token')).toBe('fresh-token');
-			expect(latest().token).toBe('fresh-token');
+			expect(axiosInstance.get).toHaveBeenCalledWith('sanctum/csrf-cookie');
+			expect(vi.mocked(axiosInstance.get).mock.invocationCallOrder[0]).toBeLessThan(
+				vi.mocked(authLogin).mock.invocationCallOrder[0],
+			);
+			expect(localStorage.length).toBe(0);
 			expect(latest().isAuthenticated).toBe(true);
 			expect(latest().user?.isAdmin).toBe(true);
 			expect(latest().sessionExpired).toBe(false);
@@ -152,7 +156,7 @@ describe('AuthProvider', () => {
 		it('registers through the generated register client', async () => {
 			vi.mocked(authRegister).mockResolvedValue({
 				success: true,
-				data: authUser({ id: 11, is_admin: false, roles: [], access_token: 'new-token', token_type: 'Bearer' }),
+				data: authUser({ id: 11, is_admin: false, roles: [] }),
 			});
 
 			const view = await renderAuthProvider();
@@ -171,13 +175,54 @@ describe('AuthProvider', () => {
 				password: 'secret',
 				password_confirmation: 'secret',
 			});
-			expect(localStorage.getItem('token')).toBe('new-token');
+			expect(localStorage.length).toBe(0);
 			expect(latest().user).toMatchObject({ id: 11, isAdmin: false, roles: [] });
 
 			await view.unmount();
 		});
 
-		it('propagates a rejected login without touching stored credentials', async () => {
+		it('keeps the signed-in user when the startup /me answers 401 after the login', async () => {
+			let answerMe: (error: unknown) => void = () => {};
+			vi.mocked(authMe).mockReturnValue(
+				new Promise((_resolve, reject) => {
+					answerMe = reject;
+				}),
+			);
+			vi.mocked(authLogin).mockResolvedValue({ success: true, data: authUser() });
+
+			const view = await renderAuthProvider();
+			await view.flush(() => latest().login({ email: 'sora@example.com', password: 'secret' }));
+			await view.flush(async () => {
+				answerMe(unauthorizedResponse());
+			});
+
+			expect(latest().isAuthenticated).toBe(true);
+			expect(latest().isLoading).toBe(false);
+
+			await view.unmount();
+		});
+
+		it('stays signed out when the startup /me answers with a user after the logout', async () => {
+			let answerMe: (value: { success: true; data: AuthUserResource }) => void = () => {};
+			vi.mocked(authMe).mockReturnValue(
+				new Promise((resolve) => {
+					answerMe = resolve;
+				}),
+			);
+			vi.mocked(authLogout).mockResolvedValue({ success: true, message: 'Successfully logged out' });
+
+			const view = await renderAuthProvider();
+			await view.flush(() => latest().logout());
+			await view.flush(async () => {
+				answerMe({ success: true, data: authUser() });
+			});
+
+			expect(latest().isAuthenticated).toBe(false);
+
+			await view.unmount();
+		});
+
+		it('propagates a rejected login and stays a guest', async () => {
 			const failure = Object.assign(new Error('Request failed'), {
 				response: { status: 401, data: { message: 'Invalid email or password' } },
 			});
@@ -188,7 +233,6 @@ describe('AuthProvider', () => {
 				view.flush(() => latest().login({ email: 'sora@example.com', password: 'wrong' })),
 			).rejects.toBe(failure);
 
-			expect(localStorage.getItem('token')).toBeNull();
 			expect(latest().isAuthenticated).toBe(false);
 
 			await view.unmount();
@@ -197,21 +241,18 @@ describe('AuthProvider', () => {
 
 	describe('logout', () => {
 		const signedIn = async () => {
-			localStorage.setItem('token', 'stored-token');
 			vi.mocked(authMe).mockResolvedValue({ success: true, data: authUser() });
 
 			return renderAuthProvider();
 		};
 
-		it('revokes the token on the server and clears the local session', async () => {
+		it('logs out on the server and clears the user', async () => {
 			vi.mocked(authLogout).mockResolvedValue({ success: true, message: 'Successfully logged out' });
 
 			const view = await signedIn();
 			await view.flush(() => latest().logout());
 
 			expect(authLogout).toHaveBeenCalledTimes(1);
-			expect(localStorage.getItem('token')).toBeNull();
-			expect(latest().token).toBeNull();
 			expect(latest().isAuthenticated).toBe(false);
 			expect(navigate).toHaveBeenCalledWith('/login');
 
@@ -225,18 +266,19 @@ describe('AuthProvider', () => {
 			await view.flush(() => latest().logout());
 
 			expect(authLogout).toHaveBeenCalledTimes(1);
-			expect(localStorage.getItem('token')).toBeNull();
 			expect(latest().isAuthenticated).toBe(false);
 			expect(navigate).toHaveBeenCalledWith('/login');
 
 			await view.unmount();
 		});
 
-		it('skips revocation when there is no token to revoke', async () => {
+		it('calls the server even when nobody is signed in', async () => {
+			vi.mocked(authLogout).mockResolvedValue({ success: true, message: 'Successfully logged out' });
+
 			const view = await renderAuthProvider();
 			await view.flush(() => latest().logout());
 
-			expect(authLogout).not.toHaveBeenCalled();
+			expect(authLogout).toHaveBeenCalledTimes(1);
 			expect(navigate).toHaveBeenCalledWith('/login');
 
 			await view.unmount();
@@ -245,7 +287,6 @@ describe('AuthProvider', () => {
 
 	describe('session invalidation', () => {
 		it('clears the session locally on an unauthorized event without a second server call', async () => {
-			localStorage.setItem('token', 'stored-token');
 			vi.mocked(authMe).mockResolvedValue({ success: true, data: authUser() });
 
 			window.history.pushState({}, '', '/dashboard?tab=articles#top');
@@ -257,13 +298,12 @@ describe('AuthProvider', () => {
 
 			expect(latest().sessionExpired).toBe(true);
 			expect(latest().isAuthenticated).toBe(false);
-			expect(localStorage.getItem('token')).toBeNull();
 			// Login returns the user to where the session died.
 			expect(navigate).toHaveBeenCalledWith('/login', {
 				state: { from: { pathname: '/dashboard', search: '?tab=articles', hash: '#top' } },
 			});
 			window.history.pushState({}, '', '/');
-			// The token that produced the 401 is already dead; revoking it would just 401 again.
+			// The session that produced the 401 is already over; signing it out would just 401 again.
 			expect(authLogout).not.toHaveBeenCalled();
 
 			await view.unmount();
@@ -279,42 +319,6 @@ describe('AuthProvider', () => {
 			await view.flush(() => latest().clearSessionExpired());
 
 			expect(latest().sessionExpired).toBe(false);
-
-			await view.unmount();
-		});
-	});
-
-	describe('cross-tab storage sync', () => {
-		it('signs out when another tab removes the token', async () => {
-			localStorage.setItem('token', 'stored-token');
-			vi.mocked(authMe).mockResolvedValue({ success: true, data: authUser() });
-
-			const view = await renderAuthProvider();
-			expect(latest().isAuthenticated).toBe(true);
-
-			await view.flush(() => {
-				window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: null }));
-			});
-
-			expect(latest().isAuthenticated).toBe(false);
-			expect(latest().token).toBeNull();
-			expect(navigate).toHaveBeenCalledWith('/login');
-
-			await view.unmount();
-		});
-
-		it('re-verifies against the API when another tab signs in', async () => {
-			const view = await renderAuthProvider();
-			expect(authMe).not.toHaveBeenCalled();
-
-			vi.mocked(authMe).mockResolvedValue({ success: true, data: authUser({ id: 42, is_admin: false }) });
-			await view.flush(() => {
-				window.dispatchEvent(new StorageEvent('storage', { key: 'token', newValue: 'other-tab-token' }));
-			});
-
-			expect(authMe).toHaveBeenCalledTimes(1);
-			expect(latest().token).toBe('other-tab-token');
-			expect(latest().user).toMatchObject({ id: 42, isAdmin: false });
 
 			await view.unmount();
 		});
