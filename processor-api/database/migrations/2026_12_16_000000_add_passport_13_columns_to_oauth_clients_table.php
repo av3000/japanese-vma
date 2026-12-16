@@ -12,7 +12,15 @@ use Illuminate\Support\Facades\Schema;
  * integer client ids that guess matters: the first user and the first client both have id 1, so
  * the first user's personal access token would be refused as a client-credentials token.
  *
- * Every row keeps its id, so no token issued before this migration is invalidated.
+ * This migration only adds the new columns and fills them. The old columns stay, so the release
+ * still running Passport 12 while this one rolls out can keep issuing tokens (it reads
+ * `personal_access_client`), and a rollback of the web image stays safe. Passport 13 ignores the
+ * old columns once `grant_types` is set. A later migration drops them, once no Passport 12 release
+ * can run any more.
+ *
+ * Every row keeps its id, so no token issued before this migration is invalidated. `down()` copies
+ * what the new columns say back into the old ones, which is only exact before a client with a
+ * grant the old columns cannot express (such as `client_credentials`) or a UUID id is stored.
  */
 return new class extends Migration
 {
@@ -36,24 +44,18 @@ return new class extends Migration
         }
 
         Schema::table('oauth_clients', function (Blueprint $table): void {
-            $table->dropColumn(['user_id', 'redirect', 'personal_access_client', 'password_client']);
-        });
-
-        Schema::table('oauth_clients', function (Blueprint $table): void {
             $table->text('redirect_uris')->nullable(false)->change();
             $table->text('grant_types')->nullable(false)->change();
+
+            // Passport 13 stores a client without these, so they need a value of their own.
+            $table->text('redirect')->default('')->change();
+            $table->boolean('personal_access_client')->default(false)->change();
+            $table->boolean('password_client')->default(false)->change();
         });
     }
 
     public function down(): void
     {
-        Schema::table('oauth_clients', function (Blueprint $table): void {
-            $table->unsignedBigInteger('user_id')->nullable()->index();
-            $table->text('redirect')->default('');
-            $table->boolean('personal_access_client')->default(false);
-            $table->boolean('password_client')->default(false);
-        });
-
         foreach (DB::table('oauth_clients')->get() as $client) {
             $grantTypes = json_decode($client->grant_types, true) ?: [];
 
@@ -68,6 +70,12 @@ return new class extends Migration
         Schema::table('oauth_clients', function (Blueprint $table): void {
             $table->dropMorphs('owner');
             $table->dropColumn(['redirect_uris', 'grant_types']);
+        });
+
+        Schema::table('oauth_clients', function (Blueprint $table): void {
+            $table->text('redirect')->default(null)->change();
+            $table->boolean('personal_access_client')->default(null)->change();
+            $table->boolean('password_client')->default(null)->change();
         });
     }
 

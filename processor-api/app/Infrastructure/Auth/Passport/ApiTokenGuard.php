@@ -17,6 +17,10 @@ use Laravel\Passport\Guards\TokenGuard;
  * it to the user without a second read, so a signed-in request costs the token and the user. The
  * client row is the only lookup left to save: it changes only when someone revokes or edits a
  * client by hand, so it is cached for a short time.
+ *
+ * Because the client row is not loaded here, the guard never calls `setClient()`: `client()` is not
+ * supported on the `api` guard and would read the client row afresh, past the cache. Nothing in
+ * the application asks for the request's client.
  */
 final class ApiTokenGuard extends TokenGuard
 {

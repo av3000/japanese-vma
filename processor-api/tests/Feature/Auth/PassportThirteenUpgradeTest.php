@@ -34,7 +34,7 @@ final class PassportThirteenUpgradeTest extends TestCase
     use RefreshDatabase;
     use SeedsBaselineData;
 
-    private const MIGRATION = 'database/migrations/2026_12_16_000000_move_oauth_clients_to_the_passport_13_shape.php';
+    private const MIGRATION = 'database/migrations/2026_12_16_000000_add_passport_13_columns_to_oauth_clients_table.php';
 
     protected function setUp(): void
     {
@@ -79,7 +79,7 @@ final class PassportThirteenUpgradeTest extends TestCase
         self::assertSame($owner->id, (int) $clients[104]->owner_id);
         self::assertSame(User::class, $clients[104]->owner_type);
         self::assertNull($clients[101]->owner_id);
-        self::assertFalse(Schema::hasColumn('oauth_clients', 'personal_access_client'));
+        self::assertTrue((bool) $clients[101]->personal_access_client, 'the release still on Passport 12 reads this flag');
     }
 
     public function test_rolling_the_migration_back_restores_the_old_columns_from_the_new_ones(): void
@@ -182,14 +182,14 @@ final class PassportThirteenUpgradeTest extends TestCase
     {
         Artisan::call('migrate:rollback', ['--path' => self::MIGRATION, '--force' => true]);
 
-        self::assertTrue(Schema::hasColumn('oauth_clients', 'personal_access_client'));
+        self::assertFalse(Schema::hasColumn('oauth_clients', 'grant_types'));
     }
 
     private function runClientMigration(): void
     {
         Artisan::call('migrate', ['--path' => self::MIGRATION, '--force' => true]);
 
-        self::assertFalse(Schema::hasColumn('oauth_clients', 'personal_access_client'));
+        self::assertTrue(Schema::hasColumn('oauth_clients', 'grant_types'));
     }
 
     /**
