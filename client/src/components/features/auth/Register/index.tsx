@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { type FieldError, useForm } from 'react-hook-form';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { parseAuthError } from '@/api/auth/authError';
 import { Alert } from '@/components/shared/Alert';
@@ -9,7 +9,7 @@ import { FormField, Input } from '@/components/shared/FormControls';
 import { Stack } from '@/components/shared/layout';
 import { useAuth } from '@/hooks/useAuth';
 import { AuthCard } from '../AuthCard';
-import { resolveReturnTo } from '../returnTo';
+import { useReturnAfterSignIn } from '../useReturnAfterSignIn';
 import { registerSchema, type RegisterValues } from './registerSchema';
 
 const FIELDS = ['name', 'email', 'password', 'password_confirmation'] as const;
@@ -28,7 +28,6 @@ const messagesOf = (error: FieldError | undefined): string[] => {
 };
 
 const RegisterForm: React.FC = () => {
-	const navigate = useNavigate();
 	const location = useLocation();
 	const { register: registerAccount, isAuthenticated } = useAuth();
 	const [generalError, setGeneralError] = useState<string | null>(null);
@@ -44,11 +43,7 @@ const RegisterForm: React.FC = () => {
 		defaultValues: { name: '', email: '', password: '', password_confirmation: '' },
 	});
 
-	useEffect(() => {
-		if (isAuthenticated) {
-			navigate(resolveReturnTo(location.state), { replace: true });
-		}
-	}, [isAuthenticated, location.state, navigate]);
+	useReturnAfterSignIn(isAuthenticated);
 
 	const onSubmit = async (values: RegisterValues) => {
 		setGeneralError(null);
@@ -83,7 +78,7 @@ const RegisterForm: React.FC = () => {
 			footer={
 				<>
 					Already have an account?{' '}
-					<Link to="/login" state={location.state}>
+					<Link to={{ pathname: '/login', search: location.search }} state={location.state}>
 						Log in
 					</Link>
 				</>

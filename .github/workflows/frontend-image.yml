@@ -127,6 +127,9 @@ jobs:
 
           mkdir -p smoke-stub/api
           printf '{"ok":true,"stub":true}' > smoke-stub/api/health
+          mkdir -p smoke-stub/oauth smoke-stub/.well-known
+          printf '{"ok":true,"stub":true}' > smoke-stub/oauth/authorize
+          printf '{"ok":true,"stub":true}' > smoke-stub/.well-known/oauth-authorization-server
 
           docker network create smoke-net
           docker run -d --name japanese-vma-api-stub --network smoke-net --network-alias api-stub -v "$PWD/smoke-stub:/srv:ro" -w /srv python:3.12-alpine python -m http.server 8000
@@ -164,6 +167,20 @@ jobs:
             [ -f smoke-api.json ] && cat smoke-api.json
             exit 1
           fi
+
+          # The sign-in of AI assistants is the backend's too: its "Allow" page and token endpoint
+          # (/oauth/) and its discovery documents (/.well-known/oauth-) must reach the upstream, not
+          # the SPA fallback, which would answer 200 with index.html.
+          for oauth_path in /oauth/authorize /.well-known/oauth-authorization-server; do
+            oauth_status="$(curl -s -o smoke-oauth.json -w "%{http_code}" "http://127.0.0.1:18080${oauth_path}" || true)"
+
+            if [ "$oauth_status" != "200" ] || ! grep -q '"stub":true' smoke-oauth.json; then
+              echo "${oauth_path} was not forwarded to the upstream."
+              docker logs japanese-vma-client-smoke || true
+              [ -f smoke-oauth.json ] && cat smoke-oauth.json
+              exit 1
+            fi
+          done
 
           # Without API_UPSTREAM the container must exit non-zero within 15 seconds and say why.
           set +e

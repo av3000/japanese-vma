@@ -31,6 +31,7 @@ use App\Policies\ProcessingStateAdminPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StudyMaterialAdminPolicy;
 use App\Policies\UserPolicy;
+use DateInterval;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Auth;
@@ -81,21 +82,48 @@ class AuthServiceProvider extends ServiceProvider
         // invalidate every token issued for it. Passport 13 defaults to UUIDs for new clients.
         Passport::$clientUuids = false;
 
+        $this->configureAssistantTokens();
+
         // Passport registers its own `passport` guard when the auth manager resolves. Registering
-        // ours from boot() runs after it, so the `api` guard resolves to the lighter ApiTokenGuard.
+        // ours from boot() runs after it, so the `api` and `mcp` guards resolve to the lighter ApiTokenGuard.
         Auth::resolved(function (AuthManager $auth): void {
             $auth->extend('passport', function ($app, string $name, array $config): ApiTokenGuard {
-                return tap(new ApiTokenGuard(
+                $guard = new ApiTokenGuard(
                     $app->make(ResourceServer::class),
                     new PassportUserProvider(Auth::createUserProvider($config['provider']), $config['provider']),
                     $app->make(ClientRepository::class),
                     $app->make('encrypter'),
                     $app->make('request'),
-                ), function (ApiTokenGuard $guard) use ($app): void {
+                );
+
+                if ($name === PassportCurrentUserProvider::ASSISTANT_GUARD) {
+                    $guard->acceptAssistantsOnly();
+                }
+
+                return tap($guard, function (ApiTokenGuard $guard) use ($app): void {
                     $app->refresh('request', $guard, 'setRequest');
                 });
             });
         });
+    }
+
+    /**
+     * What an AI assistant is given when a learner allows it (MCP-LISTS-03): one scope, short-lived
+     * access tokens, and refresh tokens that are replaced each time they are used. The "Allow"
+     * page is our own Blade view, in the website's style and without a third-party font.
+     */
+    private function configureAssistantTokens(): void
+    {
+        // Set here so the package's own, vaguer description does not win. This is also what the
+        // "Allow" page lists as what the assistant may do.
+        Passport::tokensCan([
+            ApiTokenGuard::ASSISTANT_SCOPE => 'Read your own study lists, private ones included, and quiz you from them.',
+        ]);
+
+        Passport::tokensExpireIn(new DateInterval('PT1H'));
+        Passport::refreshTokensExpireIn(new DateInterval('P30D'));
+
+        Passport::authorizationView('mcp.authorize');
     }
 
     public function register()

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mcp\Tools;
 
+use App\Application\Auth\DTOs\AuthenticatedUser;
 use App\Application\Study\Services\FlashcardDeckServiceInterface;
 use App\Domain\Shared\ValueObjects\EntityId;
 use App\Domain\Study\DTOs\FlashcardDeckDTO;
@@ -48,10 +49,19 @@ class GetFlashcardsTool extends Tool
 
     private const MAX_COUNT = 30;
 
-    private const NOT_FOUND_MESSAGE = 'No public list with that id. Use find_decks to get one.';
+    protected const NOT_FOUND_MESSAGE = 'No public list with that id. Use find_decks to get one.';
 
     public function __construct(private readonly FlashcardPresenter $presenter)
     {
+    }
+
+    /**
+     * Who the cards are for. The public server never looks at a token, so it asks for a guest's cards.
+     * The signed-in server's subclass answers with the learner.
+     */
+    protected function viewer(): ?AuthenticatedUser
+    {
+        return null;
     }
 
     public function handle(Request $request, FlashcardDeckServiceInterface $decks): Response|ResponseFactory
@@ -79,7 +89,7 @@ class GetFlashcardsTool extends Tool
             seed: (int) ($input['seed'] ?? random_int(0, FlashcardConfig::MAX_SEED)),
         );
 
-        $built = $decks->buildDeck(EntityId::from($input['deck']), $config, null);
+        $built = $decks->buildDeck(EntityId::from($input['deck']), $config, $this->viewer());
 
         if ($built->isFailure()) {
             return $this->failure($built);
@@ -168,7 +178,7 @@ class GetFlashcardsTool extends Tool
         $status = $failure->getError()->status;
 
         return $status === HttpStatus::NOT_FOUND || $status === HttpStatus::FORBIDDEN
-            ? Response::error(self::NOT_FOUND_MESSAGE)
+            ? Response::error(static::NOT_FOUND_MESSAGE)
             : ToolFailure::fromResult($failure);
     }
 

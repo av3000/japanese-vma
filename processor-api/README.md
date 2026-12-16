@@ -226,7 +226,7 @@ research what do you know about @property-read
 
 ## Study MCP server
 
-The backend runs a read-only [MCP](https://modelcontextprotocol.io) server for AI assistants at `/mcp/study`. It needs no login and has six tools: `lookup_word`, `lookup_kanji`, `find_articles`, `read_article`, `find_decks` and `get_flashcards`. Design and rules: [ADR 0003](../docs/adr/0003-mcp-as-a-second-delivery-adapter.md).
+The backend runs two read-only [MCP](https://modelcontextprotocol.io) servers for AI assistants. `/mcp/study` needs no login; `/mcp/my-study` needs the learner to sign in (see "Signed-in server" below). The public server has six tools: `lookup_word`, `lookup_kanji`, `find_articles`, `read_article`, `find_decks` and `get_flashcards`. Design and rules: [ADR 0003](../docs/adr/0003-mcp-as-a-second-delivery-adapter.md).
 
 | | Address |
 |---|---|
@@ -266,6 +266,34 @@ The JSON above is for clients that read an `mcpServers` file and speak HTTP (Cla
 ```
 
 To try the tools without an assistant, run the MCP Inspector in the Laravel container: `php artisan mcp:inspector mcp/study`. The articles, kanji and word lists the tools return come from the database; `DatabaseSeeder` seeds only the dictionary, so load a few public articles and lists first.
+
+### Signed-in server
+
+`/mcp/my-study` is a second server for a learner who signs in. It has the six public tools, so one connection is enough, and `my_lists`, which returns the learner's own kanji, word and radical lists, private ones included. `get_flashcards` on it also takes the learner's own private lists. A learner connects an assistant once: it opens the browser, the learner signs in on the website and clicks "Allow".
+
+| | Address |
+|---|---|
+| Local (backend on 8080, website on 3000) | `http://localhost:8080/mcp/my-study` |
+| Hosted | `https://<your-backend-host>/mcp/my-study`, once a maintainer has switched it on (same `STUDY_MCP_ENABLED` as the public server) |
+
+How it differs from the public server:
+
+- **Two kinds of token.** The token an assistant is given carries the scope `mcp:use`. The `mcp` guard accepts only such tokens and the `api` guard (every v1 route and broadcast authorisation) refuses them, so a token given to an assistant does not open the rest of the API and a personal access token does not open this server.
+- **Staff are ordinary learners here.** The admin flag is always off for an assistant.
+- **The sign-in is served by the website.** The session cookie belongs to the website's host (ADR 0004), so the website's nginx (and Vite locally) forwards `/oauth/` and `/.well-known/oauth-` to the backend, and every address in the discovery documents is built from `FRONTEND_URL`. `FRONTEND_URL` must be the website's real address.
+- **Registration is limited** to redirect addresses on `https://claude.ai` and on the learner's own computer (`localhost`, `127.0.0.1`, `[::1]`), set in `config/mcp.php`, and to `STUDY_MCP_REGISTER_PER_HOUR` per IP address (default 20). Adding another hosted assistant later is one more entry in `redirect_domains`.
+- **Lifetimes.** Access tokens last 1 hour. Refresh tokens last 30 days and are replaced each time they are used.
+- **Limits.** `STUDY_MCP_USER_RATE_PER_MINUTE` calls per learner (default 60), through the `mcp-user` limiter.
+
+Connect Claude Code on the local stack (backend through Docker Compose from `processor-api/`, website with `npm run dev` from `client/`; `.env` as in `.env.example`, which already has `FRONTEND_URL=http://localhost:3000`):
+
+```bash
+claude mcp add --transport http jvma-my-study http://localhost:8080/mcp/my-study
+```
+
+Then run `/mcp` in Claude Code, pick `jvma-my-study` and choose to authenticate. The browser opens the website's login page (`http://localhost:3000/login`); sign in, click "Allow", and ask Claude Code for your lists. The first time on a database without keys, run `php artisan passport:keys` in the Laravel container.
+
+The "Allow" page is skipped when the same learner has already allowed the same assistant (Passport remembers the grant), so to see it again, remove the server with `claude mcp remove jvma-my-study` and add it again, which makes Claude Code register afresh.
 
 ## Laravel Boost
 

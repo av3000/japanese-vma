@@ -129,6 +129,47 @@ export const FollowsReturnPath: Story = {
 	},
 };
 
+/**
+ * An AI assistant's "Allow" page sent a signed-out learner here with `?returnTo=`. The page says what
+ * happens next, and the link to the sign-up page keeps the request so a new account returns to it too.
+ * (Signing in leaves the app for the backend's page, which a story cannot follow.)
+ */
+export const ConnectingAnAssistant: Story = {
+	parameters: {
+		router: {
+			path: '/login',
+			initialEntries: [
+				'/login?returnTo=%2Foauth%2Fauthorize%3Fresponse_type%3Dcode%26client_id%3D7%26state%3Dabc',
+			],
+		},
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(await canvas.findByRole('status')).toHaveTextContent(
+			'Log in to continue connecting your AI assistant. You will choose whether to allow it next.',
+		);
+		await expect(canvas.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+			'href',
+			'/register?returnTo=%2Foauth%2Fauthorize%3Fresponse_type%3Dcode%26client_id%3D7%26state%3Dabc',
+		);
+	},
+};
+
+/** A `returnTo` that is not the "Allow" page is ignored: the page shows no notice and the link keeps nothing. */
+export const ForeignReturnToIsIgnored: Story = {
+	parameters: {
+		router: {
+			path: '/login',
+			initialEntries: ['/login?returnTo=https%3A%2F%2Fevil.example%2Foauth%2Fauthorize%3Fx%3D1'],
+		},
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeVisible();
+		await expect(canvas.queryByRole('status')).not.toBeInTheDocument();
+	},
+};
+
 /** Without a return path a signed-in visitor lands on the home page. */
 export const FollowsHomeByDefault: Story = {
 	parameters: { auth: 'member', router: { initialEntries: ['/login'], path: '/login' } },

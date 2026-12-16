@@ -118,6 +118,18 @@ export default defineConfig(({ mode }) => {
 					changeOrigin: true,
 					secure: false,
 				},
+				// The sign-in of AI assistants: the "Allow" page, the token endpoint and the discovery
+				// documents are the backend's, reached on the website's host like /api (ADR 0004).
+				'^/oauth/': {
+					target: 'http://host.docker.internal:8080',
+					changeOrigin: true,
+					secure: false,
+				},
+				'^/\\.well-known/oauth-': {
+					target: 'http://host.docker.internal:8080',
+					changeOrigin: true,
+					secure: false,
+				},
 			},
 		},
 		css: {

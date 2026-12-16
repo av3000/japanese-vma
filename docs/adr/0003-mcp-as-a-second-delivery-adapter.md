@@ -18,7 +18,7 @@ MCP is a second delivery adapter next to `app/Http/v1`. A tool in `App\Mcp` vali
 | Data access | Application services directly | HTTP calls to our own v1 API | MCP must respect the same visibility rules itself |
 | Output shape | Dedicated presenters | Reuse v1 JsonResources | A second shape to maintain; v1 resources are sized for the React app, not a model's context |
 | Transport | One web route, used on localhost first | A separate command-line registration | The inspector and clients need the HTTP server running |
-| Access | Public; throttled from MCP-07 (#700) | OAuth through Passport | No personal data; Passport's consent screen needs a learner web login that does not exist yet |
+| Access | Public; throttled from MCP-07 (#700). Updated by MCP-LISTS-03: a second server at `/mcp/my-study` for a signed-in learner, see "Signed-in server" below | OAuth through Passport for everything | The public server has no personal data. Its first version had no learner web login for Passport's consent screen; ADR 0004 and #715 added one |
 | Rate-limit key | Client IP address | The MCP session id | Hosted connectors (claude.ai, ChatGPT) call from their vendor's servers and share one bucket; a session id is minted by the client's own `initialize` call, so keying on it can be bypassed. Locally run clients are the target; #716 revisits the limit before production |
 | Tool shape | Six task-shaped tools | One tool per endpoint | Hand-written descriptions and schemas |
 | Level filter | Passed through, plus a computed `main_level`: the easiest level whose kanji, with every easier level, cover at least 90% of the article's kanji | Server-side filtering by a derived level; `main_level` as the level with the most kanji, which labels most hard articles N4 | "N4" also returns harder articles; the assistant picks by `main_level` |
@@ -26,11 +26,26 @@ MCP is a second delivery adapter next to `app/Http/v1`. A tool in `App\Mcp` vali
 ## Rules every tool follows
 
 - **Layering:** `App\Mcp` may import `App\Application`, `App\Domain` and `App\Shared`. It never imports `App\Infrastructure`, `App\Http` or an Eloquent model, and only calls `*ServiceInterface` (`ARCH-cross-module-service-interface`). `tests/Unit/Architecture/McpLayerDependencyTest` enforces it.
-- **Read-only, no login:** every tool is annotated read-only and runs as a guest. Nothing a guest cannot see on the website is returned.
+- **Read-only, no login (the public server):** every tool is annotated read-only and runs as a guest. Nothing a guest cannot see on the website is returned. The public server never looks at a token, even when a caller sends one.
 - **Output:** items carry `uuid`, never integer ids, engagement counts, viewer state, author details or processing status. Levels are `N5` to `N1`, and `null` for unassigned or uncommon (`App\Mcp\Support\StudyLevel`).
 - **Lists:** `limit` defaults to 5 with a maximum of 20; results include `total` and `has_more`; a tool that can answer `has_more: true` also takes `page`.
 - **Failures:** a tool never throws to the client. Validation and `Result` failures become an error response through `App\Mcp\Support\ToolFailure`.
-- **Route:** one web server at `/mcp/study`, registered only when `study_mcp.enabled` (`STUDY_MCP_ENABLED`) is true. The setting is on unless `APP_ENV` is `production`, so production stays off until a maintainer sets it.
+- **Route:** the public web server at `/mcp/study` (and the signed-in one at `/mcp/my-study`), registered only when `study_mcp.enabled` (`STUDY_MCP_ENABLED`) is true. The setting is on unless `APP_ENV` is `production`, so production stays off until a maintainer sets it.
+
+## Signed-in server (MCP-LISTS-03, epic #715)
+
+Access is no longer public only. `/mcp/my-study` carries the six public tools plus the ones that need to know who is asking (`my_lists` first), so one connection is enough. `/mcp/study` keeps its tools, output and limits.
+
+| Decision | Choice | Rejected | Cost |
+|---|---|---|---|
+| Sign-in | Passport's authorization-code flow with PKCE and dynamic client registration, through `laravel/mcp`'s `Mcp::oauthRoutes()` | A personal access token pasted into the assistant | The "Allow" page and the registration endpoint are new public surface |
+| Where the pages live | The website's host: nginx (Vite locally) forwards `/oauth/` and `/.well-known/oauth-` to the backend; every address in the discovery documents is built from `FRONTEND_URL` | Serving them from the backend's own host | The session cookie belongs to the website's host (ADR 0004), so the learner signs in there. The documents are our own route, because the package builds addresses from the request's host, which behind nginx is the backend's |
+| Keeping tokens apart | Two guards on one guard class. `api` refuses a token carrying exactly `mcp:use` and a token of an assistant's public client; `mcp` accepts only a token carrying exactly `mcp:use` | Per-route checks; binding a token to one server by its `resource` (RFC 8707) | Passport does not read `resource`. The scope covers the same risk while there is one signed-in server. Matching must be exact: a wildcard token passes Passport's own scope check |
+| Roles | An assistant acts as the learner with the admin flag off | Letting staff keep their powers through an assistant | Staff cannot moderate through an assistant; every policy treats them as ordinary learners |
+| Registration | Redirect addresses on `https://claude.ai` and on the learner's own computer only; a limit per IP address | The package's default of every domain | Another hosted assistant is a later change to `config/mcp.php` |
+| Lifetimes | Access tokens 1 hour; refresh tokens 30 days, replaced on each use | Passport's defaults (a year) | An assistant that is idle for a month signs in again |
+
+Rules that follow: the signed-in tools take the learner from `CurrentUserProviderInterface` and pass them to the services as the viewer; someone else's private list answers exactly like a list that does not exist; calls are limited per learner, not per address. Client ID metadata documents (the newer registration method) wait for `laravel/mcp` to support them.
 
 ## Consequences
 

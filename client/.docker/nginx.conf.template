@@ -8,7 +8,13 @@ server {
 
     # Forwards every /api request to the backend so the website and the API share one origin and
     # the session cookie is first-party. Cookies and Set-Cookie headers pass through untouched.
-    location /api/ {
+    #
+    # The same goes for the sign-in of AI assistants: the "Allow" page and the token endpoint
+    # (/oauth/) and their discovery documents (/.well-known/oauth-), which must be reached on the
+    # website's host because the learner's session cookie belongs to it (ADR 0004). The backend
+    # builds every address in those documents from FRONTEND_URL, so none of them names its own host.
+    # A regular expression lets the three share this one block; the request URI is passed on as is.
+    location ~ ^/(?:api/|oauth/|\.well-known/oauth-) {
         # API_UPSTREAM is the backend origin with no path, so the request URI is passed on as is.
         # Holding it in a variable makes nginx resolve the name per request (cached for the
         # `valid` time below) instead of pinning the IP it found at start-up.

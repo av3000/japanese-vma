@@ -46,6 +46,14 @@ return [
             'provider' => 'users',
             'hash' => false,
         ],
+
+        // The signed-in MCP server. Same driver as `api`, but it accepts only the tokens given to
+        // AI assistants, and `api` refuses exactly those (ApiTokenGuard).
+        'mcp' => [
+            'driver' => 'passport',
+            'provider' => 'users',
+            'hash' => false,
+        ],
     ],
 
     /*
