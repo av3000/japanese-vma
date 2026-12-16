@@ -57,6 +57,21 @@ final class AllowPageTest extends TestCase
         $page->assertSee('>Cancel</button>', false);
     }
 
+    public function test_the_page_shows_the_registered_address_when_the_request_names_none(): void
+    {
+        $learner = User::factory()->create();
+        $clientId = (string) $this->registerAssistant()->assertCreated()->json('client_id');
+
+        $query = $this->authorizeQuery($clientId, Str::random(64));
+        unset($query['redirect_uri']);
+
+        $page = $this->actingAs($learner, 'web')->get('/oauth/authorize?'.http_build_query($query));
+
+        $page->assertOk();
+        $page->assertSee(self::ASSISTANT_REDIRECT);
+        $page->assertSee('<dd class="where">localhost</dd>', false);
+    }
+
     public function test_the_page_loads_nothing_from_another_site_and_its_forms_post_to_the_same_host(): void
     {
         $clientId = (string) $this->registerAssistant()->assertCreated()->json('client_id');

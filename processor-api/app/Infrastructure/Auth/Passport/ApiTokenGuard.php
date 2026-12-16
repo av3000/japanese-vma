@@ -82,6 +82,12 @@ final class ApiTokenGuard extends TokenGuard
             return null;
         }
 
+        // A personal access token that was given `mcp:use` still comes from the personal access client,
+        // not from an assistant's, so the `mcp` guard refuses it.
+        if ($this->assistantsOnly && ! $client['assistant']) {
+            return null;
+        }
+
         if ($client['provider'] !== null && $client['provider'] !== $this->provider->getProviderName()) {
             return null;
         }

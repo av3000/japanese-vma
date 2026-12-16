@@ -87,6 +87,16 @@ final class McpTokenBoundaryTest extends TestCase
             ->assertHeader('WWW-Authenticate');
     }
 
+    public function test_a_personal_access_token_that_carries_the_assistant_scope_is_still_refused_on_the_signed_in_server(): void
+    {
+        $user = User::factory()->create();
+        $personal = $user->createToken('personal', ['mcp:use'])->accessToken;
+
+        $this->callTool($personal, 'my_lists', ['kind' => 'kanji'])
+            ->assertUnauthorized()
+            ->assertHeader('WWW-Authenticate');
+    }
+
     public function test_a_token_without_the_exact_scope_is_refused_on_the_signed_in_server(): void
     {
         $user = User::factory()->create();

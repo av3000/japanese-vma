@@ -103,10 +103,19 @@
     </ul>
 
     <h2>Where it is sent back to</h2>
+    {{-- The address the code is sent to: the one in the request, or the client's registered one when the request names none. Passport has already checked it by the time this page shows. --}}
+    @php
+        $address = (string) ($request->query('redirect_uri') ?? ($client->redirect_uris[0] ?? ''));
+        $host = (string) parse_url($address, PHP_URL_HOST);
+    @endphp
     <dl>
         <div>
-            <dt>Address</dt>
-            <dd class="where">{{ $request->query('redirect_uri') }}</dd>
+            <dt>Site</dt>
+            <dd class="where">{{ $host }}</dd>
+        </div>
+        <div>
+            <dt>Full address</dt>
+            <dd class="where">{{ $address }}</dd>
         </div>
     </dl>
     <p class="note">Allow it only if you started this connection and recognise that address.</p>
