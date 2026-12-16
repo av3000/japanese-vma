@@ -137,6 +137,20 @@ The Laravel web service can also serve a public, read-only MCP endpoint at `/mcp
 - Hosted assistants (claude.ai, ChatGPT) call from their vendor's servers, so all of their users share one bucket.
 - Setup steps for clients are in the "Study MCP server" section of `processor-api/README.md`.
 
+### Signed-in server (`/mcp/my-study`)
+
+The same service also serves a second server for signed-in learners (ADR 0003, MCP-LISTS-03). It is registered by the same `STUDY_MCP_ENABLED`, so production stays off until #716.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `FRONTEND_URL` | `http://localhost:3000` | The website's address. It is the issuer and the base of every sign-in address in the discovery documents, and the login page a signed-out visitor is sent to. In production it must be the website's real address. |
+| `STUDY_MCP_USER_RATE_PER_MINUTE` | `60` | Calls per minute per learner, through the `mcp-user` limiter. |
+| `STUDY_MCP_REGISTER_PER_HOUR` | `20` | Assistant registrations per hour per IP address, through the `mcp-register` limiter. A hosted assistant such as claude.ai registers from its vendor's servers, so all of its learners share a few addresses and one bucket: past the limit a learner gets 429 and cannot connect until the hour is over. Raise it before #716 switches the server on in production. |
+
+- **The website forwards the sign-in paths.** The learner's session cookie belongs to the website's host (ADR 0004), so the frontend's nginx forwards `/oauth/` and `/.well-known/oauth-` to the backend with the same rule as `/api/` (and the Vite dev server does the same locally). MCP clients keep calling `/mcp/my-study` on the backend's own host. The frontend image's smoke test checks that those paths reach the upstream and are not answered by the SPA fallback.
+- **Addresses.** Every address in the authorization server document is built from `FRONTEND_URL`, whichever host answered. The protected resource document names the backend's host, as it is the one the assistant calls. Both are public addresses only if `FRONTEND_URL` and the backend's public host are set right; the hosted check is part of #716.
+- **Cache.** The limiters and the `api` guard's client check use the default cache store. The guard's key is versioned (`auth.api-client.v3.<id>`), so a release that is running while another deploys does not read a shape it does not know.
+
 ## Retained Operational Endpoints
 
 Session authentication is served only by `api/v1/*` (`register`, `login`, `logout`, `me`). The
