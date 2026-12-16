@@ -6,7 +6,6 @@ use App\Application\Auth\Interfaces\Providers\ActorPermissionCheckerInterface;
 use App\Application\Auth\Interfaces\Providers\CurrentUserProviderInterface;
 use App\Application\Auth\Interfaces\Providers\SessionAuthenticatorInterface;
 use App\Infrastructure\Auth\Passport\ApiTokenGuard;
-use App\Infrastructure\Auth\Passport\LookupMemoisingTokenRepository;
 use App\Infrastructure\Auth\Providers\PassportCurrentUserProvider;
 use App\Infrastructure\Auth\Providers\SpatieActorPermissionChecker;
 use App\Infrastructure\Auth\Session\LaravelSessionAuthenticator;
@@ -36,8 +35,8 @@ use Illuminate\Auth\AuthManager;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Passport\ClientRepository;
+use Laravel\Passport\Passport;
 use Laravel\Passport\PassportUserProvider;
-use Laravel\Passport\TokenRepository;
 use Laravel\Sanctum\Sanctum;
 use League\OAuth2\Server\ResourceServer;
 use Spatie\Permission\Models\Role as SpatieRole;
@@ -78,6 +77,10 @@ class AuthServiceProvider extends ServiceProvider
         // `sanctum` guard must never look a token up in its own `personal_access_tokens` table.
         Sanctum::getAccessTokenFromRequestUsing(static fn (): ?string => null);
 
+        // Existing OAuth clients and tokens carry integer ids, and changing a client's id would
+        // invalidate every token issued for it. Passport 13 defaults to UUIDs for new clients.
+        Passport::$clientUuids = false;
+
         // Passport registers its own `passport` guard when the auth manager resolves. Registering
         // ours from boot() runs after it, so the `api` guard resolves to the lighter ApiTokenGuard.
         Auth::resolved(function (AuthManager $auth): void {
@@ -85,7 +88,6 @@ class AuthServiceProvider extends ServiceProvider
                 return tap(new ApiTokenGuard(
                     $app->make(ResourceServer::class),
                     new PassportUserProvider(Auth::createUserProvider($config['provider']), $config['provider']),
-                    $app->make(TokenRepository::class),
                     $app->make(ClientRepository::class),
                     $app->make('encrypter'),
                     $app->make('request'),
@@ -98,8 +100,6 @@ class AuthServiceProvider extends ServiceProvider
 
     public function register()
     {
-        $this->app->singleton(TokenRepository::class, LookupMemoisingTokenRepository::class);
-
         $this->app->bind(
             CurrentUserProviderInterface::class,
             PassportCurrentUserProvider::class,

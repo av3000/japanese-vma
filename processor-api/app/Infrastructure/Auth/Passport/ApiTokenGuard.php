@@ -4,66 +4,81 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Auth\Passport;
 
+use Exception;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Cache;
+use Laravel\Passport\AccessToken;
 use Laravel\Passport\Guards\TokenGuard;
 
 /**
- * Passport's bearer-token guard with two of its five per-request queries removed.
+ * Passport's bearer-token guard with the OAuth client row served from the cache.
  *
- * A signed-in request reads the access token (the revocation check, whose row is reused instead of
- * being read a second time) and the user. The OAuth client row is served from the cache for a short
- * time, because it only changes when someone revokes or edits a client by hand.
+ * Passport reads the access token once (the revocation check, inside the OAuth server) and attaches
+ * it to the user without a second read, so a signed-in request costs the token and the user. The
+ * client row is the only lookup left to save: it changes only when someone revokes or edits a
+ * client by hand, so it is cached for a short time.
  *
- * @property LookupMemoisingTokenRepository $tokens
+ * Because the client row is not loaded here, the guard never calls `setClient()`: `client()` is not
+ * supported on the `api` guard and would read the client row afresh, past the cache. Nothing in
+ * the application asks for the request's client.
  */
 final class ApiTokenGuard extends TokenGuard
 {
     public const CLIENT_CACHE_SECONDS = 60;
 
-    protected function authenticateViaBearerToken($request)
+    protected function authenticateViaBearerToken(): ?Authenticatable
     {
-        return $this->tokens->memoisingLookups(function () use ($request) {
-            if (! $psr = $this->getPsrRequestViaBearerToken($request)) {
-                return null;
-            }
+        if (! $psr = $this->getPsrRequestViaBearerToken()) {
+            return null;
+        }
 
-            if (! $this->clientMayAuthenticate((string) $psr->getAttribute('oauth_client_id'))) {
-                return null;
-            }
+        $clientId = (string) $psr->getAttribute('oauth_client_id');
+        $userId = $psr->getAttribute('oauth_user_id');
+        $client = $this->clientRules($clientId);
 
-            $user = $this->provider->retrieveById($psr->getAttribute('oauth_user_id') ?: null);
+        if (! $client['active']) {
+            return null;
+        }
 
-            if (! $user) {
-                return null;
-            }
+        if ($client['provider'] !== null && $client['provider'] !== $this->provider->getProviderName()) {
+            return null;
+        }
 
-            $token = $this->tokens->find($psr->getAttribute('oauth_access_token_id'));
+        // A client-credentials token carries the client's id where a user's id would be. With
+        // integer client ids that id can belong to a real user, so such a token never signs anyone in.
+        if (empty($userId) || ((string) $userId === $clientId && $client['clientCredentials'])) {
+            return null;
+        }
 
-            return $token ? $user->withAccessToken($token) : null;
-        });
+        try {
+            $user = $this->provider->retrieveById($userId);
+        } catch (Exception) {
+            return null;
+        }
+
+        return $user?->withAccessToken(AccessToken::fromPsrRequest($psr));
     }
 
     /**
-     * Whether the token's client is active and either has no provider or uses this guard's one.
-     * Only that answer is cached, never the client row, so no client secret reaches the cache.
+     * What the guard needs to know about a token's client. Only these answers are cached, never the
+     * client row, so no client secret reaches the cache.
+     *
+     * @return array{active: bool, provider: string|null, clientCredentials: bool}
      */
-    private function clientMayAuthenticate(string $clientId): bool
+    private function clientRules(string $clientId): array
     {
-        /** @var array{active: bool, provider: string|null} $client */
-        $client = Cache::remember(
-            'auth.api-client.'.$clientId,
+        return Cache::remember(
+            'auth.api-client.v2.'.$clientId,
             self::CLIENT_CACHE_SECONDS,
             function () use ($clientId): array {
-                $found = $this->clients->findActive($clientId);
+                $client = $this->clients->findActive($clientId);
 
                 return [
-                    'active' => $found !== null,
-                    'provider' => $found?->provider ?: null,
+                    'active' => $client !== null,
+                    'provider' => $client?->provider ?: null,
+                    'clientCredentials' => $client?->hasGrantType('client_credentials') ?? false,
                 ];
             },
         );
-
-        return $client['active']
-            && ($client['provider'] === null || $client['provider'] === $this->provider->getProviderName());
     }
 }

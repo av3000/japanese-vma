@@ -14,9 +14,4 @@ if (($publicKey === null || $publicKey === '') && env('PASSPORT_PUBLIC_KEY_B64')
 return [
     'private_key' => $privateKey,
     'public_key' => $publicKey,
-
-    'personal_access_client' => [
-        'id' => env('PASSPORT_PERSONAL_ACCESS_CLIENT_ID'),
-        'secret' => env('PASSPORT_PERSONAL_ACCESS_CLIENT_SECRET'),
-    ],
 ];

@@ -8,7 +8,7 @@ use App\Infrastructure\Auth\Providers\PassportCurrentUserProvider;
 use App\Infrastructure\Persistence\Models\User as PersistenceUser;
 use App\Infrastructure\Persistence\Repositories\UserMapper;
 use Illuminate\Http\Request;
-use Laravel\Passport\Token;
+use Laravel\Passport\AccessToken;
 use PHPUnit\Framework\TestCase;
 use Spatie\Permission\Models\Role;
 
@@ -89,8 +89,7 @@ final class PassportCurrentUserProviderTest extends TestCase
 
     public function test_it_returns_the_current_passport_access_token_id(): void
     {
-        $token = new Token;
-        $token->id = 'passport-token-id';
+        $token = new AccessToken(['oauth_access_token_id' => 'passport-token-id']);
 
         $user = $this->createMock(PersistenceUser::class);
         $user->expects($this->once())->method('token')->willReturn($token);
