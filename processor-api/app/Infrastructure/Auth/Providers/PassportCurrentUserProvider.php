@@ -15,6 +15,7 @@ use App\Infrastructure\Persistence\Models\User as PersistenceUser;
 use App\Infrastructure\Persistence\Repositories\UserMapper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Laravel\Passport\AccessToken;
 use LogicException;
 
 final class PassportCurrentUserProvider implements CurrentUserProviderInterface
@@ -101,7 +102,13 @@ final class PassportCurrentUserProvider implements CurrentUserProviderInterface
 
     public function currentAccessTokenId(): ?string
     {
-        $tokenId = $this->currentPrincipal()?->token()?->getKey();
+        $token = $this->currentPrincipal()?->token();
+
+        if (! $token instanceof AccessToken) {
+            return null;
+        }
+
+        $tokenId = $token->oauth_access_token_id;
 
         return $tokenId === null ? null : (string) $tokenId;
     }

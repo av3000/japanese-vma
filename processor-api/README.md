@@ -84,7 +84,7 @@ That is the whole setup. `composer setup:dev` runs `php artisan app:setup --with
 | Migrations | `migrate --force` creates every table, including the Japanese dictionary tables | nothing pending |
 | Reference data | seeds permissions, roles, and `objecttemplates` | rows already exist |
 | Passport keys | `passport:keys` writes `storage/oauth-*.key` | files exist, or keys come from `PASSPORT_*_KEY` env |
-| Personal access client | creates the OAuth client that login tokens use | one already exists, or comes from `PASSPORT_PERSONAL_ACCESS_CLIENT_*` env |
+| Personal access client | creates the OAuth client that login tokens use | a client that can issue personal access tokens already exists |
 | Dev users | `admin@me.com` and `johndoe@me.com`, password `secret123` | only with `--with-dev-users` |
 | Japanese data | imports kanji, words, radicals and sentences from `database/japanese-data/*.sql` (about 130 MB, several minutes) | sentinel row in `environment_bootstrap_runs` says it already ran |
 

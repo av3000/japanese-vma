@@ -36,7 +36,7 @@ class SetupApplicationCommandTest extends TestCase
 
         $this->assertSame(
             1,
-            DB::table('oauth_clients')->where('personal_access_client', true)->where('revoked', false)->count(),
+            DB::table('oauth_clients')->where('grant_types', 'like', '%personal_access%')->where('revoked', false)->count(),
         );
     }
 
@@ -58,7 +58,7 @@ class SetupApplicationCommandTest extends TestCase
 
         $this->assertSame(
             1,
-            DB::table('oauth_clients')->where('personal_access_client', true)->where('revoked', false)->count(),
+            DB::table('oauth_clients')->where('grant_types', 'like', '%personal_access%')->where('revoked', false)->count(),
         );
     }
 
