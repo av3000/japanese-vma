@@ -4,6 +4,7 @@ use App\Http\v1\Admin\Controllers\UserController as AdminUserController;
 use App\Http\v1\Admin\Controllers\UserRoleController as AdminUserRoleController;
 use App\Http\v1\Articles\Controllers\ArticleController;
 use App\Http\v1\Auth\Controllers\AuthController;
+use App\Http\v1\Auth\Controllers\ConnectedAssistantController;
 use App\Http\v1\Catalogues\Controllers\CatalogueController;
 use App\Http\v1\Comments\Controllers\CommentController;
 use App\Http\v1\Community\Posts\Controllers\PostController;
@@ -145,6 +146,11 @@ Route::prefix('v1')->group(function () {
 
         Route::post('logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
+
+        // Assistants the learner approved for the signed-in MCP server. An assistant's own token is
+        // refused here by the `api` guard, so it cannot list or remove connections, its own included.
+        Route::get('me/assistants', [ConnectedAssistantController::class, 'index']);
+        Route::delete('me/assistants/{uuid}', [ConnectedAssistantController::class, 'destroy'])->whereUuid('uuid');
 
         // Articles - Authenticated Actions
         Route::post('articles', [ArticleController::class, 'store']);

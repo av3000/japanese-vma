@@ -98,6 +98,7 @@ describe('Header', () => {
 
 		expect(html).toContain('Alana');
 		expect(html).toContain('Dashboard');
+		expect(html).toContain('Connected assistants');
 		expect(html).toContain('Log out');
 		expect(html).toContain('Socket status');
 		expect(html).toContain('aria-controls="account-nav-group"');

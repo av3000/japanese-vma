@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Application\Auth\Interfaces\Providers\ActorPermissionCheckerInterface;
 use App\Application\Auth\Interfaces\Providers\CurrentUserProviderInterface;
 use App\Application\Auth\Interfaces\Providers\SessionAuthenticatorInterface;
+use App\Application\Auth\Interfaces\Services\ConnectedAssistantServiceInterface;
 use App\Infrastructure\Auth\Passport\ApiTokenGuard;
+use App\Infrastructure\Auth\Passport\PassportConnectedAssistantService;
 use App\Infrastructure\Auth\Providers\PassportCurrentUserProvider;
 use App\Infrastructure\Auth\Providers\SpatieActorPermissionChecker;
 use App\Infrastructure\Auth\Session\LaravelSessionAuthenticator;
@@ -131,6 +133,11 @@ class AuthServiceProvider extends ServiceProvider
         $this->app->bind(
             CurrentUserProviderInterface::class,
             PassportCurrentUserProvider::class,
+        );
+
+        $this->app->bind(
+            ConnectedAssistantServiceInterface::class,
+            PassportConnectedAssistantService::class,
         );
 
         $this->app->bind(

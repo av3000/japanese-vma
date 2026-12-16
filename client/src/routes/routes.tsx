@@ -54,6 +54,7 @@ const PostFormPage = createLazyRoute(() => import('@/routes/community/PostForm')
 const PostEditPage = createLazyRoute(() => import('@/routes/community/PostEdit'), { family: 'form' });
 
 const DashboardPage = createLazyRoute(() => import('@/routes/Dashboard'), { family: 'dashboard' });
+const ConnectedAssistantsPage = createLazyRoute(() => import('@/routes/ConnectedAssistants'), { family: 'generic' });
 
 const AppRoutes: React.FC = () => (
 	<Routes>
@@ -95,6 +96,7 @@ const AppRoutes: React.FC = () => (
 			<Route path="/newpost" element={<PostFormPage />} />
 			<Route path="/community/edit/:post_id" element={<PostEditPage />} />
 			<Route path="/dashboard" element={<DashboardPage />} />
+			<Route path="/settings/assistants" element={<ConnectedAssistantsPage />} />
 		</Route>
 
 		<Route path="*" element={<PageNotFound />} />

@@ -47,6 +47,20 @@ Access is no longer public only. `/mcp/my-study` carries the six public tools pl
 
 Rules that follow: the signed-in tools take the learner from `CurrentUserProviderInterface` and pass them to the services as the viewer; someone else's private list answers exactly like a list that does not exist; calls are limited per learner, not per address. Client ID metadata documents (the newer registration method) wait for `laravel/mcp` to support them.
 
+## Connected assistants (MCP-LISTS-04, epic #715)
+
+A learner sees the assistants they approved at `/settings/assistants` and removes one. Two v1 endpoints back it, `GET /api/v1/me/assistants` and `DELETE /api/v1/me/assistants/{uuid}`. An assistant's own token cannot call them, because v1 routes use the `api` guard.
+
+| Decision | Choice | Rejected | Cost |
+|---|---|---|---|
+| Where the dates come from | A table, `assistant_connections`, one row per learner and assistant. A listener on Passport's `AccessTokenCreated` event sets `connected_at` the first time and `last_renewed_at` on every renewal | Reading the dates from Passport's token rows | Passport replaces the access token on each renewal and `passport:purge` deletes the revoked ones, so the first date would be lost. The table is ours to keep |
+| What counts as an assistant | A token that carries `mcp:use` and belongs to a public client with the authorization-code grant (`AssistantClient`, shared with the `api` guard) | Any token with `mcp:use` | A personal access token with that scope is not an assistant and never gets a row |
+| When a row is listed | While the learner still has a live token for it: an unrevoked access token that has not expired, or one with an unrevoked refresh token that has not expired | Listing every row | After 30 idle days the row drops off the list, because the assistant could no longer renew. When it connects again the old row is reset, so "Connected" starts over |
+| Removing | In one transaction: revoke the learner's refresh tokens and access tokens for that client, revoke their unexchanged authorization codes, delete the row. The client stays | Deleting the client | Other learners keep their access. Connecting again shows the "Allow" page, because Passport skips it only while an unrevoked token exists |
+| Identifier | The row's uuid | The client's integer id | Integer ids are never put in a URL. Someone else's row, an unknown uuid and a malformed one all answer 404 |
+
+The assistant chooses its own name at registration, so the page shows it as plain text next to the address it redirects to; the learner judges both.
+
 ## Consequences
 
 - `laravel/mcp` loads `routes/ai.php` outside the `web` and `api` route groups, so the route has no CSRF check and no throttle. That suits a stateless public JSON-RPC endpoint, and it means the rate limit (MCP-07) has to be added on the route itself.

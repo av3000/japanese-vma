@@ -40,6 +40,17 @@ trait ConnectsAnAssistant
     protected function connectAssistant(User $user, string $scope = 'mcp:use'): array
     {
         $clientId = (string) $this->registerAssistant()->assertCreated()->json('client_id');
+
+        return $this->authorizeAssistant($user, $clientId, $scope);
+    }
+
+    /**
+     * One learner approving an assistant that is already registered, so two learners can share a client.
+     *
+     * @return array{client_id: string, access_token: string, refresh_token: string, expires_in: int, verifier: string}
+     */
+    protected function authorizeAssistant(User $user, string $clientId, string $scope = 'mcp:use'): array
+    {
         $verifier = Str::random(64);
 
         $page = $this->openAllowPage($user, $clientId, $verifier, $scope);
@@ -144,8 +155,7 @@ trait ConnectsAnAssistant
      */
     protected function mcpCall(string $path, ?string $token, string $method, array $params = []): TestResponse
     {
-        $this->app->make('auth')->forgetGuards();
-        Once::flush();
+        $this->forgetThePreviousRequest();
 
         $request = $token === null ? $this : $this->withToken($token);
 
@@ -163,6 +173,22 @@ trait ConnectsAnAssistant
     protected function callTool(?string $token, string $tool, array $arguments = [], string $path = '/mcp/my-study'): TestResponse
     {
         return $this->mcpCall($path, $token, 'tools/call', ['name' => $tool, 'arguments' => $arguments === [] ? (object) [] : $arguments]);
+    }
+
+    /**
+     * A test runs every request in one application, which production never does: the guards keep
+     * their user, `Once` keeps its results, and each route keeps the controller it built first, with
+     * the current-user provider that was injected into it. A test that signs in as someone else
+     * between requests has to drop all three.
+     */
+    protected function forgetThePreviousRequest(): void
+    {
+        $this->app->make('auth')->forgetGuards();
+        Once::flush();
+
+        foreach ($this->app->make('router')->getRoutes() as $route) {
+            $route->flushController();
+        }
     }
 
     protected function frontendUrl(): string
