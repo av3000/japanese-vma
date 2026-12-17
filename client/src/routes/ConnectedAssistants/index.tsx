@@ -12,7 +12,7 @@ const ConnectedAssistantsPage: React.FC = () => (
 		<Stack gap="lg">
 			<PageHeader
 				title="Connected assistants"
-				meta="Assistants you let into your account. Each one can read your lists, quiz you from them and change them until you remove it."
+				meta="Assistants you let into your account. Each one can read your lists, quiz you from them, save your quiz results and change your lists until you remove it."
 			/>
 			<ConnectedAssistants />
 		</Stack>

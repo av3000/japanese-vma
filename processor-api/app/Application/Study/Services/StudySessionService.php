@@ -9,6 +9,9 @@ use App\Application\Catalogues\Services\CatalogueServiceInterface;
 use App\Application\Study\Interfaces\Repositories\StudySessionRepositoryInterface;
 use App\Domain\Catalogues\Models\Catalogue;
 use App\Domain\Shared\ValueObjects\EntityId;
+use App\Domain\Study\DTOs\FinishedSessionDTO;
+use App\Domain\Study\DTOs\RecordedSessionDTO;
+use App\Domain\Study\DTOs\StoredFinishedSession;
 use App\Domain\Study\DTOs\StudyAttemptDTO;
 use App\Domain\Study\DTOs\StudySessionCreateDTO;
 use App\Domain\Study\Errors\StudyErrors;
@@ -140,6 +143,108 @@ final class StudySessionService implements StudySessionServiceInterface
             $session->getIdValue(),
             min($correctCount, $session->getCardCount()),
         ));
+    }
+
+    public function recordFinishedSession(FinishedSessionDTO $dto, AuthenticatedUser $user): Result
+    {
+        $catalogueResult = $this->catalogueService->getViewableCatalogue($dto->catalogueUuid, $user);
+
+        if ($catalogueResult->isFailure()) {
+            return $catalogueResult;
+        }
+
+        /** @var Catalogue $catalogue */
+        $catalogue = $catalogueResult->getData();
+        $type = $catalogue->getType();
+        $itemType = FlashcardQuestion::itemTypeFor($type);
+
+        if ($itemType === null) {
+            return Result::failure(StudyErrors::catalogueTypeNotSupported($dto->catalogueUuid->value(), $type->label()));
+        }
+
+        if (! $dto->question->isValidFor($type)) {
+            return Result::failure(StudyErrors::invalidFieldCombination(
+                $dto->catalogueUuid->value(),
+                $dto->question->prompt->value,
+                $dto->question->answer->value,
+                $dto->question->mode->value,
+            ));
+        }
+
+        // The same key may already have saved this very quiz, so a repeat answers before anything else is checked or written.
+        $existing = $this->sessions->findByClientKey($user->id->value(), $dto->key);
+
+        if ($existing !== null) {
+            return $this->repeat($existing, $dto);
+        }
+
+        $itemIds = $this->catalogueService->getCatalogueItemIds($catalogue->getIdValue());
+
+        if ($itemIds->isFailure()) {
+            return $itemIds;
+        }
+
+        $onTheList = array_flip($itemIds->getData());
+
+        foreach ($dto->attempts as $attempt) {
+            if (! isset($onTheList[$attempt->itemId])) {
+                return Result::failure(StudyErrors::itemNotInCatalogue($dto->catalogueUuid->value(), $attempt->itemId));
+            }
+        }
+
+        try {
+            $saved = $this->sessions->saveFinished(
+                new StudySession(
+                    id: null,
+                    uuid: EntityId::generate(),
+                    userId: $user->id,
+                    catalogueId: $catalogue->getIdValue(),
+                    catalogueUuid: $catalogue->getUid(),
+                    catalogueType: $type,
+                    prompt: $dto->question->prompt,
+                    answer: $dto->question->answer,
+                    mode: $dto->question->mode,
+                    script: $dto->question->script,
+                    cardCount: count($dto->attempts),
+                    correctCount: $dto->correctCount(),
+                    startedAt: new DateTimeImmutable,
+                    completedAt: new DateTimeImmutable,
+                ),
+                $itemType,
+                $dto->attempts,
+                $dto->key,
+                $dto->fingerprint(),
+            );
+
+            // Another call with the same key wrote first. Its session is the answer, so look it up again.
+            if ($saved === null) {
+                $existing = $this->sessions->findByClientKey($user->id->value(), $dto->key);
+
+                return $existing === null
+                    ? Result::failure(StudyErrors::sessionCreationFailed())
+                    : $this->repeat($existing, $dto);
+            }
+
+            return Result::success(new RecordedSessionDTO($saved, alreadySaved: false));
+        } catch (\Throwable $e) {
+            Log::error('Finished study session could not be saved', [
+                'user_id' => $user->id->value(),
+                'catalogue_uuid' => $dto->catalogueUuid->value(),
+                'error' => $e->getMessage(),
+            ]);
+
+            return Result::failure(StudyErrors::sessionCreationFailed());
+        }
+    }
+
+    /**
+     * @return Result Success data: RecordedSessionDTO.
+     */
+    private function repeat(StoredFinishedSession $stored, FinishedSessionDTO $dto): Result
+    {
+        return hash_equals((string) $stored->fingerprint, $dto->fingerprint())
+            ? Result::success(new RecordedSessionDTO($stored->session, alreadySaved: true))
+            : Result::failure(StudyErrors::clientKeyReused());
     }
 
     /**

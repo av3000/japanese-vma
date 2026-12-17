@@ -80,6 +80,22 @@ The signed-in server gets `add_to_list` and `remove_from_list`. Both take a list
 
 `App\Application\JapaneseMaterial\Services\DictionaryItemLookupServiceInterface` finds an item by uuid across the three dictionaries, so a tool in `App\Mcp` never touches a repository.
 
+## Saving a quiz (MCP-LISTS-06, epic #715)
+
+`record_study_session` saves a finished quiz as one completed study session with one attempt per answer. It is on the signed-in server only, and the "Allow" page says so.
+
+| Decision | Choice | Rejected | Cost |
+|---|---|---|---|
+| Steps | One service method, `recordFinishedSession`, writes the session and all attempts in one transaction | Calling the website's three steps (create, record each answer, complete) in turn | A quiz with a bad answer leaves nothing behind. The service has a second entry point next to the three the website uses |
+| Grading | The assistant says which answers were right; the server stores that and the accepted answers beside it | Grading on the server | The same trust as the website, where the browser grades. A wrong `correct` is the assistant's mistake |
+| Repeating a call | The assistant sends a key. The learner's key is unique (new nullable columns `client_key` and `client_fingerprint`, unique on user and key). The same key and the same content returns the first session, `already_saved` | No key, trusting the assistant not to repeat | A repeat after a timeout is the normal case for a network tool. Two nullable columns on `study_sessions` |
+| Same key, other content | An error. The fingerprint is a hash of the list, the question and every answer, whatever the order | Returning the first session | Returning it would tell the assistant its different quiz was saved |
+| Two calls at once | The session is written with `INSERT … ON CONFLICT DO NOTHING` on the key. The call that wrote nothing reads the first session and treats it as a repeat | Catching the unique violation | PostgreSQL aborts the transaction on a failed statement, so a caught violation leaves the caller's transaction unusable |
+| Limit | 1 to 30 answers, each card once (the most `get_flashcards` gives) | No limit | A quiz of more than 30 cards is saved as more than one session |
+| Wrong answers for the list | An item that is not a kanji, word or radical, is the wrong kind, or is not on the list saves nothing and is named by label and uuid | Skipping it | The learner's quiz is stored whole or not at all |
+| Deploys | Additive: nullable columns, a unique index in which NULLs never clash. The previous release writes sessions without a key and never reads the new columns | A new table | After a rollback the columns stay and do nothing; `down()` drops them |
+| Items | `get_flashcards` on the signed-in server adds `item` (the uuid) to each card. The public server's output is unchanged, byte for byte | Adding it to both | The two servers' output schemas differ by one field |
+
 ## Consequences
 
 - `laravel/mcp` loads `routes/ai.php` outside the `web` and `api` route groups, so the route has no CSRF check and no throttle. That suits a stateless public JSON-RPC endpoint, and it means the rate limit (MCP-07) has to be added on the route itself.

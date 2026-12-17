@@ -107,7 +107,7 @@ export const Empty: Story = {
 		const canvas = within(canvasElement);
 
 		await expect(await canvas.findByRole('heading', { name: 'No assistants are connected' })).toBeVisible();
-		await expect(canvas.getByText(/quiz you from them and change them \(add an item or remove one\)/)).toBeVisible();
+		await expect(canvas.getByText(/quiz you from them, save your quiz results and change your lists \(add an item or remove one\)/)).toBeVisible();
 		await expect(canvas.getByText(connectUrl)).toBeVisible();
 		await expect(canvas.getByRole('button', { name: 'Copy address' })).toBeEnabled();
 		await expect(canvas.queryByRole('list')).toBeNull();

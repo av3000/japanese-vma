@@ -64,6 +64,24 @@ class GetFlashcardsTool extends Tool
         return null;
     }
 
+    /**
+     * Whether each card also carries the uuid of its item. The public server's cards do not.
+     */
+    protected function cardsNameTheirItems(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Card fields the public output does not have.
+     *
+     * @return array<string, mixed>
+     */
+    protected function extraCardProperties(JsonSchema $schema): array
+    {
+        return [];
+    }
+
     public function handle(Request $request, FlashcardDeckServiceInterface $decks): Response|ResponseFactory
     {
         try {
@@ -98,7 +116,7 @@ class GetFlashcardsTool extends Tool
         /** @var FlashcardDeckDTO $deck */
         $deck = $built->getData();
 
-        return Response::structured($this->presenter->presentDeck($deck));
+        return Response::structured($this->presenter->presentDeck($deck, $this->cardsNameTheirItems()));
     }
 
     /**
@@ -163,6 +181,7 @@ class GetFlashcardsTool extends Tool
                     'accepted_answers' => $schema->array()->items($schema->string())->description('Every reply that counts as right.')->required(),
                     'options' => $schema->array()->items($schema->string())->nullable()->description('Four choices in options mode, otherwise null.')->required(),
                     'level' => $schema->string()->enum(StudyLevel::namesOrNull())->nullable()->description('Null when the item has no level.')->required(),
+                    ...$this->extraCardProperties($schema),
                 ]))
                 ->required(),
             'total_items' => $schema->integer()->description('How many items the list has.')->required(),

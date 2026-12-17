@@ -308,7 +308,7 @@ final class ListChangeToolsTest extends TestCase
         ])->assertOk()->json('result.instructions');
 
         $this->assertStringNotContainsString('only reads; nothing changes', $instructions);
-        $this->assertStringContainsString('add_to_list and remove_from_list change the learner', $instructions);
+        $this->assertStringContainsString('add_to_list, remove_from_list and record_study_session change the learner', $instructions);
     }
 
     private function add(string $token, string $list, string $item): TestResponse

@@ -81,14 +81,14 @@ final class MyStudyServerFlowTest extends TestCase
         $this->assertNotEmpty($session['refresh_token']);
     }
 
-    public function test_the_signed_in_server_lists_the_six_public_tools_my_lists_and_the_two_list_changes(): void
+    public function test_the_signed_in_server_lists_the_six_public_tools_my_lists_the_two_list_changes_and_the_quiz_save(): void
     {
         $session = $this->connectAssistant(User::factory()->create());
 
         $tools = $this->mcpCall('/mcp/my-study', $session['access_token'], 'tools/list')->assertOk()->json('result.tools');
 
         $this->assertEqualsCanonicalizing(
-            ['lookup_word', 'lookup_kanji', 'find_articles', 'read_article', 'find_decks', 'get_flashcards', 'my_lists', 'add_to_list', 'remove_from_list'],
+            ['lookup_word', 'lookup_kanji', 'find_articles', 'read_article', 'find_decks', 'get_flashcards', 'my_lists', 'add_to_list', 'remove_from_list', 'record_study_session'],
             array_column($tools, 'name'),
         );
     }

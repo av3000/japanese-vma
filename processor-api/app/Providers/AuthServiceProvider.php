@@ -119,7 +119,7 @@ class AuthServiceProvider extends ServiceProvider
         // Set here so the package's own, vaguer description does not win. This is also what the
         // "Allow" page lists as what the assistant may do.
         Passport::tokensCan([
-            ApiTokenGuard::ASSISTANT_SCOPE => 'Read your own study lists, private ones included, quiz you from them, and change them: add a kanji, word or radical to a list or remove one.',
+            ApiTokenGuard::ASSISTANT_SCOPE => 'Read your own study lists, private ones included, quiz you from them, save a finished quiz as a study session, and change your lists: add a kanji, word or radical to a list or remove one.',
         ]);
 
         Passport::tokensExpireIn(new DateInterval('PT1H'));

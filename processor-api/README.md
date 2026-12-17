@@ -269,7 +269,7 @@ To try the tools without an assistant, run the MCP Inspector in the Laravel cont
 
 ### Signed-in server
 
-`/mcp/my-study` is a second server for a learner who signs in. It has the six public tools, so one connection is enough, and `my_lists`, which returns the learner's own kanji, word and radical lists, private ones included. `add_to_list` and `remove_from_list` put a kanji, word or radical on one of those lists or take it off; they change data, so a client may ask the learner first. `get_flashcards` on it also takes the learner's own private lists. A learner connects an assistant once: it opens the browser, the learner signs in on the website and clicks "Allow".
+`/mcp/my-study` is a second server for a learner who signs in. It has the six public tools, so one connection is enough, and `my_lists`, which returns the learner's own kanji, word and radical lists, private ones included. `add_to_list` and `remove_from_list` put a kanji, word or radical on one of those lists or take it off; they change data, so a client may ask the learner first. `record_study_session` saves a finished quiz as one completed study session with one attempt per answer; the assistant sends a key it makes up, so repeating the call saves the quiz once. `get_flashcards` on it also takes the learner's own private lists, and each card carries its item's uuid so an answer can name it. A learner connects an assistant once: it opens the browser, the learner signs in on the website and clicks "Allow".
 
 | | Address |
 |---|---|
