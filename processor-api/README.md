@@ -226,7 +226,7 @@ research what do you know about @property-read
 
 ## Study MCP server
 
-The backend runs two read-only [MCP](https://modelcontextprotocol.io) servers for AI assistants. `/mcp/study` needs no login; `/mcp/my-study` needs the learner to sign in (see "Signed-in server" below). The public server has six tools: `lookup_word`, `lookup_kanji`, `find_articles`, `read_article`, `find_decks` and `get_flashcards`. Design and rules: [ADR 0003](../docs/adr/0003-mcp-as-a-second-delivery-adapter.md).
+The backend runs two [MCP](https://modelcontextprotocol.io) servers for AI assistants. `/mcp/study` needs no login; `/mcp/my-study` needs the learner to sign in (see "Signed-in server" below). The public server is read-only and has six tools: `lookup_word`, `lookup_kanji`, `find_articles`, `read_article`, `find_decks` and `get_flashcards`. Design and rules: [ADR 0003](../docs/adr/0003-mcp-as-a-second-delivery-adapter.md).
 
 | | Address |
 |---|---|
@@ -269,7 +269,7 @@ To try the tools without an assistant, run the MCP Inspector in the Laravel cont
 
 ### Signed-in server
 
-`/mcp/my-study` is a second server for a learner who signs in. It has the six public tools, so one connection is enough, and `my_lists`, which returns the learner's own kanji, word and radical lists, private ones included. `get_flashcards` on it also takes the learner's own private lists. A learner connects an assistant once: it opens the browser, the learner signs in on the website and clicks "Allow".
+`/mcp/my-study` is a second server for a learner who signs in. It has the six public tools, so one connection is enough, and `my_lists`, which returns the learner's own kanji, word and radical lists, private ones included. `add_to_list` and `remove_from_list` put a kanji, word or radical on one of those lists or take it off; they change data, so a client may ask the learner first. `get_flashcards` on it also takes the learner's own private lists. A learner connects an assistant once: it opens the browser, the learner signs in on the website and clicks "Allow".
 
 | | Address |
 |---|---|

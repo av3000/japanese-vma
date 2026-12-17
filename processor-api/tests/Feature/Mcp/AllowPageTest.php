@@ -52,7 +52,7 @@ final class AllowPageTest extends TestCase
         $page->assertSee('Allow Claude Code?');
         $page->assertSee('Haruka Tanaka');
         $page->assertSee(self::ASSISTANT_REDIRECT);
-        $page->assertSee('Read your own study lists, private ones included');
+        $page->assertSee('Read your own study lists, private ones included, quiz you from them, and change them');
         $page->assertSee('>Allow</button>', false);
         $page->assertSee('>Cancel</button>', false);
     }

@@ -173,6 +173,11 @@ final class CatalogueRepository implements CatalogueRepositoryInterface
         return $entity ? $this->catalogueMapper->mapToDomain($entity) : null;
     }
 
+    public function lockForItemChange(int $catalogueId): void
+    {
+        Catalogue::query()->whereKey($catalogueId)->lockForUpdate()->value('id');
+    }
+
     public function findById(int $id): ?DomainCatalogue
     {
         $entity = Catalogue::with(['user'])->find($id);

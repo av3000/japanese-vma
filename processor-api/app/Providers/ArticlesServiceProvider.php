@@ -42,6 +42,8 @@ use App\Application\JapaneseMaterial\Sentences\Services\SentenceModerationServic
 use App\Application\JapaneseMaterial\Sentences\Services\SentenceModerationServiceInterface;
 use App\Application\JapaneseMaterial\Sentences\Services\SentenceService;
 use App\Application\JapaneseMaterial\Sentences\Services\SentenceServiceInterface;
+use App\Application\JapaneseMaterial\Services\DictionaryItemLookupService;
+use App\Application\JapaneseMaterial\Services\DictionaryItemLookupServiceInterface;
 use App\Application\JapaneseMaterial\Stats\Services\CorpusStatsService;
 use App\Application\JapaneseMaterial\Stats\Services\CorpusStatsServiceInterface;
 use App\Application\JapaneseMaterial\Words\Services\WordDetailService;
@@ -94,6 +96,7 @@ class ArticlesServiceProvider extends ServiceProvider
         $this->app->bind(SentenceServiceInterface::class, SentenceService::class);
         $this->app->bind(SentenceModerationServiceInterface::class, SentenceModerationService::class);
         $this->app->bind(CorpusStatsServiceInterface::class, CorpusStatsService::class);
+        $this->app->bind(DictionaryItemLookupServiceInterface::class, DictionaryItemLookupService::class);
         $this->app->bind(WordServiceInterface::class, WordService::class);
         $this->app->bind(WordDetailServiceInterface::class, WordDetailService::class);
         $this->app->bind(SearchCountsServiceInterface::class, SearchCountsService::class);

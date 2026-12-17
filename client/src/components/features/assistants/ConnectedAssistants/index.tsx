@@ -94,7 +94,7 @@ const ConnectedAssistants: React.FC = () => {
 						No assistants are connected
 					</h2>
 					<p>
-						An assistant can read your lists and quiz you from them once you let it in. To connect one, add
+						An assistant can read your lists, quiz you from them and change them (add an item or remove one) once you let it in. To connect one, add
 						this address as an MCP server in the assistant's own settings. It will send you here to log in,
 						and you choose Allow.
 					</p>
