@@ -35,6 +35,8 @@ const hostile: ConnectedAssistantResource = {
 	last_renewed_at: '2026-12-01T13:00:00+00:00',
 };
 
+const connectUrl = 'https://api.example.com/mcp/my-study';
+
 const meta = {
 	title: 'Features/Assistants/ConnectedAssistants',
 	component: ConnectedAssistants,
@@ -44,7 +46,13 @@ const meta = {
 		router: { initialEntries: ['/settings/assistants'] },
 	},
 	beforeEach: ({ msw }) => {
-		msw.use(getConnectedAssistantIndexMockHandler({ success: true, data: [claude, web, hostile] }));
+		msw.use(
+			getConnectedAssistantIndexMockHandler({
+				success: true,
+				data: [claude, web, hostile],
+				connect_url: connectUrl,
+			}),
+		);
 	},
 } satisfies Meta<typeof ConnectedAssistants>;
 
@@ -87,17 +95,78 @@ export const NameIsPlainText: Story = {
 	},
 };
 
-/** Nothing connected: the page says so and how to connect one. */
+/** Nothing connected: the page says so, gives the address to add and a button to copy it. */
 export const Empty: Story = {
 	beforeEach: ({ msw }) => {
-		msw.use(getConnectedAssistantIndexMockHandler({ success: true, data: [] }));
+		msw.use(getConnectedAssistantIndexMockHandler({ success: true, data: [], connect_url: connectUrl }));
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 
 		await expect(await canvas.findByRole('heading', { name: 'No assistants are connected' })).toBeVisible();
-		await expect(canvas.getByText(/add this site's signed-in MCP server/i)).toBeVisible();
+		await expect(canvas.getByText(connectUrl)).toBeVisible();
+		await expect(canvas.getByRole('button', { name: 'Copy address' })).toBeEnabled();
 		await expect(canvas.queryByRole('list')).toBeNull();
+	},
+};
+
+/** The copy button puts the address on the clipboard and says so. */
+export const CopiesAddress: Story = {
+	beforeEach: ({ msw }) => {
+		msw.use(getConnectedAssistantIndexMockHandler({ success: true, data: [], connect_url: connectUrl }));
+	},
+	play: async ({ canvasElement }) => {
+		const copied: string[] = [];
+		Object.defineProperty(navigator, 'clipboard', {
+			configurable: true,
+			value: {
+				writeText: async (text: string) => {
+					copied.push(text);
+				},
+			},
+		});
+		const canvas = within(canvasElement);
+
+		await userEvent.click(await canvas.findByRole('button', { name: 'Copy address' }));
+
+		await expect(copied).toEqual([connectUrl]);
+		await expect(await canvas.findByText('Copied')).toBeVisible();
+	},
+};
+
+/** The browser refuses the copy: the page says so and the address stays selectable. */
+export const CopyRefused: Story = {
+	beforeEach: ({ msw }) => {
+		msw.use(getConnectedAssistantIndexMockHandler({ success: true, data: [], connect_url: connectUrl }));
+	},
+	play: async ({ canvasElement }) => {
+		Object.defineProperty(navigator, 'clipboard', {
+			configurable: true,
+			value: {
+				writeText: async () => {
+					throw new DOMException('Denied', 'NotAllowedError');
+				},
+			},
+		});
+		const canvas = within(canvasElement);
+
+		await userEvent.click(await canvas.findByRole('button', { name: 'Copy address' }));
+
+		await expect(await canvas.findByText(/Could not copy/)).toBeVisible();
+		await expect(canvas.getByText(connectUrl)).toBeVisible();
+	},
+};
+
+/** The signed-in server is switched off here: there is no address to give, and the page says why. */
+export const EmptyServerOff: Story = {
+	beforeEach: ({ msw }) => {
+		msw.use(getConnectedAssistantIndexMockHandler({ success: true, data: [], connect_url: null }));
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+
+		await expect(await canvas.findByText(/switched off on this site/i)).toBeVisible();
+		await expect(canvas.queryByRole('button', { name: 'Copy address' })).toBeNull();
 	},
 };
 
@@ -108,7 +177,7 @@ export const Loading: Story = {
 			getConnectedAssistantIndexMockHandler(async () => {
 				await delay('infinite');
 
-				return { success: true, data: [] };
+				return { success: true, data: [], connect_url: null };
 			}),
 		);
 	},
@@ -159,7 +228,7 @@ export const Removes: Story = {
 		let remaining = [claude, web, hostile];
 
 		msw.use(
-			getConnectedAssistantIndexMockHandler(() => ({ success: true, data: remaining })),
+			getConnectedAssistantIndexMockHandler(() => ({ success: true, data: remaining, connect_url: connectUrl })),
 			getConnectedAssistantDestroyMockHandler(({ params }) => {
 				removed.push(String(params.uuid));
 				remaining = remaining.filter((assistant) => assistant.uuid !== params.uuid);

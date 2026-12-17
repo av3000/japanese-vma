@@ -99,6 +99,32 @@
 	max-width: 60ch;
 }
 
+.copyRow {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-xs) var(--spacing-sm);
+	align-items: center;
+	margin-top: var(--spacing-sm);
+}
+
+.copyAddress {
+	min-width: 0;
+	padding: var(--spacing-2xs) var(--spacing-xs);
+	border: var(--border-size-sm) solid var(--color-border);
+	border-radius: var(--border-radius-sm);
+	background-color: var(--color-surface-raised);
+	color: var(--color-text-strong);
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-body-sm);
+	overflow-wrap: anywhere;
+	user-select: all;
+}
+
+.copyNote {
+	color: var(--color-text-muted);
+	font-size: var(--font-size-body-sm);
+}
+
 @media (max-width: 767px) {
 	.item {
 		grid-template-columns: minmax(0, 1fr);

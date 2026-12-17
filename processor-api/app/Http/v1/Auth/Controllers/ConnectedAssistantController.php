@@ -28,9 +28,12 @@ class ConnectedAssistantController extends Controller
      * GET /api/v1/me/assistants
      * The assistants the signed-in learner approved and that can still renew their access
      *
-     * @response array{success: true, data: ConnectedAssistantResource[]}
+     * `connect_url` is the address of the signed-in MCP server, to paste into an assistant's settings; it is
+     * null where that server is switched off.
+     *
+     * @response array{success: true, data: ConnectedAssistantResource[], connect_url: string|null}
      */
-    #[Response(type: 'array{success: true, data: ConnectedAssistantResource[]}')]
+    #[Response(type: 'array{success: true, data: ConnectedAssistantResource[], connect_url: string|null}')]
     public function index(): JsonResponse
     {
         $result = $this->connectedAssistants->listFor($this->requiredAuthenticatedUser());
@@ -39,7 +42,11 @@ class ConnectedAssistantController extends Controller
             return TypedResults::fromError($result->getError());
         }
 
-        return TypedResults::ok(ConnectedAssistantResource::collection($result->getData()));
+        return response()->json([
+            'success' => true,
+            'data' => ConnectedAssistantResource::collection($result->getData()),
+            'connect_url' => $this->connectUrl(),
+        ]);
     }
 
     /**
@@ -60,6 +67,19 @@ class ConnectedAssistantController extends Controller
         }
 
         return TypedResults::noContent();
+    }
+
+    /**
+     * The backend's own address, not the request's: behind the website's proxy the request's host is
+     * the proxy's, and the assistant connects straight to the backend.
+     */
+    private function connectUrl(): ?string
+    {
+        if (! config('study_mcp.enabled')) {
+            return null;
+        }
+
+        return rtrim((string) config('app.url'), '/').'/mcp/my-study';
     }
 
     private function requiredAuthenticatedUser(): AuthenticatedUser

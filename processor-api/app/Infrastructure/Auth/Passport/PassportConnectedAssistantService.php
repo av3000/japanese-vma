@@ -54,6 +54,10 @@ final class PassportConnectedAssistantService implements ConnectedAssistantServi
             return Result::failure(AssistantErrors::notFound());
         }
 
+        // A renewal that passed Passport's checks a moment before this transaction writes its new token
+        // pair a moment after it, and the listener then records a new connection. Locking the row here
+        // would not stop that, because the tokens are written outside this transaction. The learner then
+        // really does have live access, so the page shows it again and it can be removed again.
         DB::transaction(function () use ($learner, $row): void {
             $tokenIds = fn (Builder $tokens) => $tokens->select('id')->from('oauth_access_tokens')
                 ->where('user_id', $learner->id->value())

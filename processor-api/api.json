@@ -2129,6 +2129,7 @@
         "/me/assistants": {
             "get": {
                 "operationId": "connectedAssistant.index",
+                "description": "`connect_url` is the address of the signed-in MCP server, to paste into an assistant's settings; it is\nnull where that server is switched off.",
                 "summary": "GET /api/v1/me/assistants\nThe assistants the signed-in learner approved and that can still renew their access",
                 "tags": [
                     "ConnectedAssistant"
@@ -2149,11 +2150,18 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/ConnectedAssistantResource"
                                             }
+                                        },
+                                        "connect_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
                                         }
                                     },
                                     "required": [
                                         "success",
-                                        "data"
+                                        "data",
+                                        "connect_url"
                                     ]
                                 }
                             }

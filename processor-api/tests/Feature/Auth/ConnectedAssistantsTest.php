@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature\Auth;
 
 use App\Infrastructure\Persistence\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\ConnectsAnAssistant;
 use Tests\Support\CreatesPersonalAccessClient;
 use Tests\Support\SeedsBaselineData;
@@ -225,6 +228,36 @@ final class ConnectedAssistantsTest extends TestCase
         $row = $this->asLearner($learner)->getJson('/api/v1/me/assistants')->json('data.0');
 
         $this->assertSame($hostile, $row['name']);
+    }
+
+    public function test_the_list_gives_the_address_to_connect_an_assistant_to_and_none_where_the_server_is_off(): void
+    {
+        $learner = User::factory()->create();
+        config(['app.url' => 'https://api.example/', 'study_mcp.enabled' => true]);
+
+        $this->asLearner($learner)->getJson('/api/v1/me/assistants')
+            ->assertOk()
+            ->assertJsonPath('data', [])
+            ->assertJsonPath('connect_url', 'https://api.example/mcp/my-study');
+
+        config(['study_mcp.enabled' => false]);
+
+        $this->asLearner($learner)->getJson('/api/v1/me/assistants')
+            ->assertOk()
+            ->assertJsonPath('connect_url', null);
+    }
+
+    public function test_a_failing_bookkeeping_write_is_reported_but_the_assistant_still_connects(): void
+    {
+        Exceptions::fake();
+        Schema::drop('assistant_connections');
+
+        $learner = User::factory()->create();
+        $assistant = $this->connectAssistant($learner);
+
+        $this->assertNotSame('', $assistant['access_token']);
+        $this->assertNotSame('', $assistant['refresh_token']);
+        Exceptions::assertReported(QueryException::class);
     }
 
     /**

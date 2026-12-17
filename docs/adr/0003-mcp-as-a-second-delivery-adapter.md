@@ -61,6 +61,10 @@ A learner sees the assistants they approved at `/settings/assistants` and remove
 
 The assistant chooses its own name at registration, so the page shows it as plain text next to the address it redirects to; the learner judges both.
 
+The list answer also carries `connect_url`, the backend's own address for `/mcp/my-study` built from `APP_URL` (the request's host is the website proxy's), or `null` where `STUDY_MCP_ENABLED` is off. The empty state shows it with a copy button, so a learner can connect a first assistant from the page.
+
+The listener that fills the table runs inside token issuing. It checks the client first (a cached answer), writes inside a savepoint, and reports a failed write instead of throwing, so bookkeeping can never refuse a learner's sign-in. A renewal that races a removal can leave a fresh connection behind: the learner then really has live access, so it is listed and can be removed again.
+
 ## Consequences
 
 - `laravel/mcp` loads `routes/ai.php` outside the `web` and `api` route groups, so the route has no CSRF check and no throttle. That suits a stateless public JSON-RPC endpoint, and it means the rate limit (MCP-07) has to be added on the route itself.

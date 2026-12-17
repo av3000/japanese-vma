@@ -9,6 +9,7 @@ import { ConfirmModal } from '@/components/shared/modals/ConfirmModal';
 import { formatDate } from '@/helpers/date';
 import { useModal } from '@/hooks/useModal';
 import styles from './ConnectedAssistants.module.css';
+import { CopyAddress } from './CopyAddress';
 
 /**
  * The assistants the signed-in learner let into their account: who each one is, when it was
@@ -18,7 +19,7 @@ import styles from './ConnectedAssistants.module.css';
  * back to are shown as plain text, side by side, for the learner to judge.
  */
 const ConnectedAssistants: React.FC = () => {
-	const { assistants, isPending, isError, error, refetch, isRefetching } = useConnectedAssistants();
+	const { assistants, connectUrl, isPending, isError, error, refetch, isRefetching } = useConnectedAssistants();
 	const removal = useRemoveConnectedAssistant();
 
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -94,9 +95,14 @@ const ConnectedAssistants: React.FC = () => {
 					</h2>
 					<p>
 						An assistant can read your lists and quiz you from them once you let it in. To connect one, add
-						this site's signed-in MCP server in the assistant's own settings. It will send you here to log
-						in, and you choose Allow.
+						this address as an MCP server in the assistant's own settings. It will send you here to log in,
+						and you choose Allow.
 					</p>
+					{connectUrl ? (
+						<CopyAddress address={connectUrl} />
+					) : (
+						<p>The server for assistants is switched off on this site, so none can be connected yet.</p>
+					)}
 				</section>
 			) : (
 				<ul className={styles.list} aria-label="Connected assistants">

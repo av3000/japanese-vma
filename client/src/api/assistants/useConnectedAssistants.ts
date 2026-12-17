@@ -14,12 +14,13 @@ const NO_ASSISTANTS: ConnectedAssistantResource[] = [];
 
 /**
  * The assistants the signed-in learner approved, newest renewal first (the order the API sends).
- * `assistants` is empty until the list arrives; read `isPending` for that.
+ * `assistants` is empty until the list arrives; read `isPending` for that. `connectUrl` is the address to
+ * paste into an assistant's settings, or null where the signed-in MCP server is switched off.
  */
 export const useConnectedAssistants = () => {
 	const query = useConnectedAssistantIndex();
 
-	return { ...query, assistants: query.data?.data ?? NO_ASSISTANTS };
+	return { ...query, assistants: query.data?.data ?? NO_ASSISTANTS, connectUrl: query.data?.connect_url ?? null };
 };
 
 /**
