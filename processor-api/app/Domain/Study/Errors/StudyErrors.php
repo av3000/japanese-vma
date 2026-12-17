@@ -90,4 +90,19 @@ class StudyErrors
             errorMessage: "No item in catalogue {$catalogueUid} has a {$answer} to answer with",
         );
     }
+
+    /**
+     * The same key came with other content than the session saved under it. Returning the first
+     * session would tell the caller its different quiz was saved, so this is refused instead.
+     */
+    public static function clientKeyReused(): ResultError
+    {
+        return new ResultError(
+            code: 'Study.ClientKeyReused',
+            status: HttpStatus::CONFLICT,
+            description: 'Key already used',
+            detail: 'This key already saved a different study session',
+            errorMessage: 'This key already saved a different study session',
+        );
+    }
 }

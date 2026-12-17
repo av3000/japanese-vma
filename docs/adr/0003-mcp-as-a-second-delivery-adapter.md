@@ -26,7 +26,7 @@ MCP is a second delivery adapter next to `app/Http/v1`. A tool in `App\Mcp` vali
 ## Rules every tool follows
 
 - **Layering:** `App\Mcp` may import `App\Application`, `App\Domain` and `App\Shared`. It never imports `App\Infrastructure`, `App\Http` or an Eloquent model, and only calls `*ServiceInterface` (`ARCH-cross-module-service-interface`). `tests/Unit/Architecture/McpLayerDependencyTest` enforces it.
-- **Read-only, no login (the public server):** every tool is annotated read-only and runs as a guest. Nothing a guest cannot see on the website is returned. The public server never looks at a token, even when a caller sends one.
+- **Read-only, no login (the public server):** every tool is annotated read-only and runs as a guest. The signed-in server is not read-only: from MCP-LISTS-05 it has tools that change the learner's data (see "Changing lists" below), and each of those is annotated as changing data. Nothing a guest cannot see on the website is returned. The public server never looks at a token, even when a caller sends one.
 - **Output:** items carry `uuid`, never integer ids, engagement counts, viewer state, author details or processing status. Levels are `N5` to `N1`, and `null` for unassigned or uncommon (`App\Mcp\Support\StudyLevel`).
 - **Lists:** `limit` defaults to 5 with a maximum of 20; results include `total` and `has_more`; a tool that can answer `has_more: true` also takes `page`.
 - **Failures:** a tool never throws to the client. Validation and `Result` failures become an error response through `App\Mcp\Support\ToolFailure`.
@@ -64,6 +64,37 @@ The assistant chooses its own name at registration, so the page shows it as plai
 The list answer also carries `connect_url`, the backend's own address for `/mcp/my-study` built from `APP_URL` (the request's host is the website proxy's), or `null` where `STUDY_MCP_ENABLED` is off. The empty state shows it with a copy button, so a learner can connect a first assistant from the page.
 
 The listener that fills the table runs inside token issuing. It checks the client first (a cached answer), writes inside a savepoint, and reports a failed write instead of throwing, so bookkeeping can never refuse a learner's sign-in. A renewal that races a removal can leave a fresh connection behind: the learner then really has live access, so it is listed and can be removed again.
+
+## Changing lists (MCP-LISTS-05, epic #715)
+
+The signed-in server gets `add_to_list` and `remove_from_list`. Both take a list uuid and the uuid of a kanji, word or radical. The "Allow" page and the connected-assistants page say that an assistant can change lists, so a learner who clicks "Allow" is told.
+
+| Decision | Choice | Rejected | Cost |
+|---|---|---|---|
+| Whose lists | Only the learner's own. Another learner's list, public or private, a missing list and an unknown uuid answer with the same message | A different message for "not yours" | The assistant cannot tell a typo from someone else's list. That is the point: nothing leaks about which lists exist |
+| Item kind | The item's kind must match the list's kind, checked in the tool before the service is called | Trusting the service | The services take integer ids, and a kanji and a word can have the same number. Without the check, a kanji could be added to a word list under a word that has that number |
+| Annotations | `add_to_list`: not destructive, idempotent. `remove_from_list`: destructive, idempotent. Neither reaches outside the platform (not open-world) | Marking both read-write without a destructive flag | Remove deletes the learner's entry from their list, so a client that asks before destructive tools asks here. The entry can be added again |
+| Repeating a call | "Already on the list" and "not on the list" are normal answers (`already_on_list`, `not_on_list`), not errors | Errors | An assistant that retries after a timeout is not told it failed |
+| Two adds at once | The list's row is locked inside the transaction and the check for the item is repeated after the lock | A unique key on (list, item) | The table has no such key today, and adding one means cleaning up any duplicate rows first. The lock needs no change to the data |
+| Messages | Each failure has a message written in the tool. The service's own messages name integer item ids and are not passed on | `ToolFailure::fromResult` | Another small mapping to keep in step with the service's error codes |
+
+`App\Application\JapaneseMaterial\Services\DictionaryItemLookupServiceInterface` finds an item by uuid across the three dictionaries, so a tool in `App\Mcp` never touches a repository.
+
+## Saving a quiz (MCP-LISTS-06, epic #715)
+
+`record_study_session` saves a finished quiz as one completed study session with one attempt per answer. It is on the signed-in server only, and the "Allow" page says so.
+
+| Decision | Choice | Rejected | Cost |
+|---|---|---|---|
+| Steps | One service method, `recordFinishedSession`, writes the session and all attempts in one transaction | Calling the website's three steps (create, record each answer, complete) in turn | A quiz with a bad answer leaves nothing behind. The service has a second entry point next to the three the website uses |
+| Grading | The assistant says which answers were right; the server stores that and the accepted answers beside it | Grading on the server | The same trust as the website, where the browser grades. A wrong `correct` is the assistant's mistake |
+| Repeating a call | The assistant sends a key. The learner's key is unique (new nullable columns `client_key` and `client_fingerprint`, unique on user and key). The same key and the same content returns the first session, `already_saved` | No key, trusting the assistant not to repeat | A repeat after a timeout is the normal case for a network tool. Two nullable columns on `study_sessions` |
+| Same key, other content | An error. The fingerprint is a hash of the list, the question and every answer, whatever the order | Returning the first session | Returning it would tell the assistant its different quiz was saved |
+| Two calls at once | The session is written with `INSERT … ON CONFLICT DO NOTHING` on the key. The call that wrote nothing reads the first session and treats it as a repeat | Catching the unique violation | PostgreSQL aborts the transaction on a failed statement, so a caught violation leaves the caller's transaction unusable |
+| Limit | 1 to 30 answers, each card once (the most `get_flashcards` gives) | No limit | A quiz of more than 30 cards is saved as more than one session |
+| Wrong answers for the list | An item that is not a kanji, word or radical, is the wrong kind, or is not on the list saves nothing and is named by label and uuid | Skipping it | The learner's quiz is stored whole or not at all |
+| Deploys | Additive: nullable columns, a unique index in which NULLs never clash. The previous release writes sessions without a key and never reads the new columns | A new table | After a rollback the columns stay and do nothing; `down()` drops them |
+| Items | `get_flashcards` on the signed-in server adds `item` (the uuid) to each card. The public server's output is unchanged, byte for byte | Adding it to both | The two servers' output schemas differ by one field |
 
 ## Consequences
 

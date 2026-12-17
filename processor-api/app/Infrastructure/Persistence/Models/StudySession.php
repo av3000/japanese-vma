@@ -32,6 +32,8 @@ class StudySession extends Model
         'correct_count',
         'started_at',
         'completed_at',
+        'client_key',
+        'client_fingerprint',
     ];
 
     protected $casts = [

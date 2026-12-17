@@ -386,6 +386,10 @@ class CatalogueService implements CatalogueServiceInterface
         }
     }
 
+    /**
+     * The list has no unique key on (list, item), so two adds of the same item at the same moment would both
+     * pass the first check. The second waits for the first on the list's row, then looks again.
+     */
     public function addItemToCatalogue(EntityId $uuid, int $itemId, AuthenticatedUser $authenticatedUser): Result
     {
         try {
@@ -407,9 +411,21 @@ class CatalogueService implements CatalogueServiceInterface
                 return Result::failure(CatalogueErrors::duplicateItem($uuid->value(), $itemId));
             }
 
-            DB::transaction(function () use ($catalogue, $itemId) {
+            $added = DB::transaction(function () use ($catalogue, $itemId): bool {
+                $this->catalogueRepository->lockForItemChange($catalogue->getIdValue());
+
+                if ($this->catalogueItemRepository->containsItem($catalogue->getIdValue(), $itemId)) {
+                    return false;
+                }
+
                 $this->catalogueItemService->addItem($catalogue, $itemId);
+
+                return true;
             });
+
+            if (! $added) {
+                return Result::failure(CatalogueErrors::duplicateItem($uuid->value(), $itemId));
+            }
 
             return Result::success([
                 'catalogue_uuid' => $catalogue->getUid()->value(),
@@ -427,6 +443,10 @@ class CatalogueService implements CatalogueServiceInterface
         }
     }
 
+    /**
+     * Two removals of the same item at the same moment: the second waits on the list's row and finds the item
+     * already gone, which is the same answer as removing it a second time.
+     */
     public function removeItemFromCatalogue(EntityId $uuid, int $itemId, AuthenticatedUser $authenticatedUser): Result
     {
         try {
@@ -444,9 +464,19 @@ class CatalogueService implements CatalogueServiceInterface
                 return Result::failure(CatalogueErrors::itemNotFound($uuid->value(), $itemId));
             }
 
-            $wasRemoved = DB::transaction(function () use ($catalogue, $itemId) {
+            $wasRemoved = DB::transaction(function () use ($catalogue, $itemId): ?bool {
+                $this->catalogueRepository->lockForItemChange($catalogue->getIdValue());
+
+                if (! $this->catalogueItemRepository->containsItem($catalogue->getIdValue(), $itemId)) {
+                    return null;
+                }
+
                 return $this->catalogueItemService->removeItem($catalogue, $itemId);
             });
+
+            if ($wasRemoved === null) {
+                return Result::failure(CatalogueErrors::itemNotFound($uuid->value(), $itemId));
+            }
 
             if (! $wasRemoved) {
                 return Result::failure(CatalogueErrors::removeItemFailed());

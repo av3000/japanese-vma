@@ -100,7 +100,15 @@ final class MyStudyFlashcardsTest extends TestCase
         $this->assertStringContainsString("The learner's own private lists work too.", $signedInFlashcards['description']);
         $this->assertStringStartsWith('Get a set of flashcards from a public study list, by the uuid find_decks gave', $publicFlashcards['description']);
         $this->assertSame($publicFlashcards['inputSchema'], $signedInFlashcards['inputSchema']);
-        $this->assertSame($publicFlashcards['outputSchema'], $signedInFlashcards['outputSchema']);
+        // The one difference: each card also names its item, so the learner's quiz can be saved.
+        $signedInCard = $signedInFlashcards['outputSchema']['properties']['cards']['items'];
+        $this->assertArrayHasKey('item', $signedInCard['properties']);
+        $this->assertContains('item', $signedInCard['required']);
+        unset($signedInCard['properties']['item']);
+        $signedInCard['required'] = array_values(array_diff($signedInCard['required'], ['item']));
+        $signedInSchema = $signedInFlashcards['outputSchema'];
+        $signedInSchema['properties']['cards']['items'] = $signedInCard;
+        $this->assertSame($publicFlashcards['outputSchema'], $signedInSchema);
     }
 
     // ------------------------------------------------------------------ AC-7

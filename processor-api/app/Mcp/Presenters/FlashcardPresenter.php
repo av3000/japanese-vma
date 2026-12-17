@@ -21,7 +21,7 @@ final class FlashcardPresenter
     /**
      * @return array{deck: array{uuid: string, title: string, kind: string}, config: array{prompt: string, answer: string, mode: string, count: int, seed: int}, cards: array<int, array<string, mixed>>, total_items: int, eligible_items: int}
      */
-    public function presentDeck(FlashcardDeckDTO $deck): array
+    public function presentDeck(FlashcardDeckDTO $deck, bool $withItemUuids = false): array
     {
         $catalogue = $deck->catalogue;
         $question = $deck->config->question;
@@ -39,18 +39,21 @@ final class FlashcardPresenter
                 'count' => $deck->config->count,
                 'seed' => $deck->config->seed,
             ],
-            'cards' => array_map($this->presentCard(...), $deck->cards),
+            'cards' => array_map(fn (Flashcard $card): array => $this->presentCard($card, $withItemUuids), $deck->cards),
             'total_items' => $deck->totalItems,
             'eligible_items' => $deck->eligibleItems,
         ];
     }
 
     /**
-     * @return array{prompt: string, hint: ?string, answer: string, accepted_answers: array<int, string>, options: ?array<int, string>, level: ?string}
+     * `item` is the uuid of the card's kanji, word or radical. It is added only where a tool can take it
+     * back (the signed-in server's record_study_session); the public server's cards stay as they were.
+     *
+     * @return array<string, mixed>
      */
-    public function presentCard(Flashcard $card): array
+    public function presentCard(Flashcard $card, bool $withItemUuid = false): array
     {
-        return [
+        $presented = [
             'prompt' => $card->promptText,
             'hint' => $card->promptHint,
             'answer' => $card->displayAnswer,
@@ -58,6 +61,8 @@ final class FlashcardPresenter
             'options' => $card->getOptions(),
             'level' => StudyLevel::fromDictionary($card->jlpt)?->value,
         ];
+
+        return $withItemUuid ? [...$presented, 'item' => $card->itemUuid->value()] : $presented;
     }
 
     /**

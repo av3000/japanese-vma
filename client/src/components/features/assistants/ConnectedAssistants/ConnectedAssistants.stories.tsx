@@ -95,7 +95,10 @@ export const NameIsPlainText: Story = {
 	},
 };
 
-/** Nothing connected: the page says so, gives the address to add and a button to copy it. */
+/**
+ * Nothing connected: the page says so, tells the learner what an assistant may do once let in
+ * (including changing their lists), gives the address to add and a button to copy it.
+ */
 export const Empty: Story = {
 	beforeEach: ({ msw }) => {
 		msw.use(getConnectedAssistantIndexMockHandler({ success: true, data: [], connect_url: connectUrl }));
@@ -104,6 +107,7 @@ export const Empty: Story = {
 		const canvas = within(canvasElement);
 
 		await expect(await canvas.findByRole('heading', { name: 'No assistants are connected' })).toBeVisible();
+		await expect(canvas.getByText(/quiz you from them, save your quiz results and change your lists \(add an item or remove one\)/)).toBeVisible();
 		await expect(canvas.getByText(connectUrl)).toBeVisible();
 		await expect(canvas.getByRole('button', { name: 'Copy address' })).toBeEnabled();
 		await expect(canvas.queryByRole('list')).toBeNull();
