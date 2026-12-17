@@ -386,6 +386,10 @@ class CatalogueService implements CatalogueServiceInterface
         }
     }
 
+    /**
+     * The list has no unique key on (list, item), so two adds of the same item at the same moment would both
+     * pass the first check. The second waits for the first on the list's row, then looks again.
+     */
     public function addItemToCatalogue(EntityId $uuid, int $itemId, AuthenticatedUser $authenticatedUser): Result
     {
         try {
@@ -407,9 +411,6 @@ class CatalogueService implements CatalogueServiceInterface
                 return Result::failure(CatalogueErrors::duplicateItem($uuid->value(), $itemId));
             }
 
-            // The list has no unique key on (list, item), so two adds of the same item at the same moment
-            // would both pass the check above. The second waits for the first on the list's row, then
-            // looks again.
             $added = DB::transaction(function () use ($catalogue, $itemId): bool {
                 $this->catalogueRepository->lockForItemChange($catalogue->getIdValue());
 
@@ -442,6 +443,10 @@ class CatalogueService implements CatalogueServiceInterface
         }
     }
 
+    /**
+     * Two removals of the same item at the same moment: the second waits on the list's row and finds the item
+     * already gone, which is the same answer as removing it a second time.
+     */
     public function removeItemFromCatalogue(EntityId $uuid, int $itemId, AuthenticatedUser $authenticatedUser): Result
     {
         try {
@@ -459,8 +464,6 @@ class CatalogueService implements CatalogueServiceInterface
                 return Result::failure(CatalogueErrors::itemNotFound($uuid->value(), $itemId));
             }
 
-            // Two removals of the same item at the same moment: the second waits on the list's row and
-            // finds the item already gone, which is the same answer as removing it a second time.
             $wasRemoved = DB::transaction(function () use ($catalogue, $itemId): ?bool {
                 $this->catalogueRepository->lockForItemChange($catalogue->getIdValue());
 

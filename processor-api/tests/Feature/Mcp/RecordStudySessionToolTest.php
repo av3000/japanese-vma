@@ -335,6 +335,19 @@ final class RecordStudySessionToolTest extends TestCase
         $this->assertSame(1, StudySessionModel::query()->count());
     }
 
+    public function test_a_database_error_while_looking_up_the_key_is_answered_with_the_try_later_text(): void
+    {
+        $quiz = $this->quizList($this->learner);
+        $this->mock(StudySessionRepositoryInterface::class, function ($mock): void {
+            $mock->shouldReceive('findByClientKey')->andThrow(new \RuntimeException('column "client_key" does not exist'));
+        });
+
+        $result = $this->record($this->token, $quiz, 'quiz-0014', [$this->answer($quiz['items'][0], correct: true)])->assertOk()->json('result');
+
+        $this->assertTrue($result['isError']);
+        $this->assertSame('The quiz could not be saved right now. Try again later.', $result['content'][0]['text']);
+    }
+
     public function test_no_answer_carries_an_integer_id(): void
     {
         $quiz = $this->quizList($this->learner, listId: 765432, itemIds: [987651, 987652, 987653]);

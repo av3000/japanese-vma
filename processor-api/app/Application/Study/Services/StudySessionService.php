@@ -145,6 +145,11 @@ final class StudySessionService implements StudySessionServiceInterface
         ));
     }
 
+    /**
+     * The key is looked up before anything else is checked or written, so a repeat of a saved quiz answers
+     * with the first session even if the list has changed since. When the write finds the key already
+     * taken, another call with the same key wrote first and its session is the answer, so it is looked up again.
+     */
     public function recordFinishedSession(FinishedSessionDTO $dto, AuthenticatedUser $user): Result
     {
         $catalogueResult = $this->catalogueService->getViewableCatalogue($dto->catalogueUuid, $user);
@@ -171,28 +176,27 @@ final class StudySessionService implements StudySessionServiceInterface
             ));
         }
 
-        // The same key may already have saved this very quiz, so a repeat answers before anything else is checked or written.
-        $existing = $this->sessions->findByClientKey($user->id->value(), $dto->key);
-
-        if ($existing !== null) {
-            return $this->repeat($existing, $dto);
-        }
-
-        $itemIds = $this->catalogueService->getCatalogueItemIds($catalogue->getIdValue());
-
-        if ($itemIds->isFailure()) {
-            return $itemIds;
-        }
-
-        $onTheList = array_flip($itemIds->getData());
-
-        foreach ($dto->attempts as $attempt) {
-            if (! isset($onTheList[$attempt->itemId])) {
-                return Result::failure(StudyErrors::itemNotInCatalogue($dto->catalogueUuid->value(), $attempt->itemId));
-            }
-        }
-
         try {
+            $existing = $this->sessions->findByClientKey($user->id->value(), $dto->key);
+
+            if ($existing !== null) {
+                return $this->repeat($existing, $dto);
+            }
+
+            $itemIds = $this->catalogueService->getCatalogueItemIds($catalogue->getIdValue());
+
+            if ($itemIds->isFailure()) {
+                return $itemIds;
+            }
+
+            $onTheList = array_flip($itemIds->getData());
+
+            foreach ($dto->attempts as $attempt) {
+                if (! isset($onTheList[$attempt->itemId])) {
+                    return Result::failure(StudyErrors::itemNotInCatalogue($dto->catalogueUuid->value(), $attempt->itemId));
+                }
+            }
+
             $saved = $this->sessions->saveFinished(
                 new StudySession(
                     id: null,
@@ -216,7 +220,6 @@ final class StudySessionService implements StudySessionServiceInterface
                 $dto->fingerprint(),
             );
 
-            // Another call with the same key wrote first. Its session is the answer, so look it up again.
             if ($saved === null) {
                 $existing = $this->sessions->findByClientKey($user->id->value(), $dto->key);
 

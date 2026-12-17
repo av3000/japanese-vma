@@ -35,6 +35,11 @@ use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 
+/**
+ * A learner is always present: the route's guard has already refused anyone else, and answering as if they
+ * had no lists would hide a wiring mistake. A missing list and a private list of someone else answer the same,
+ * so nothing says which lists exist.
+ */
 #[Name('record_study_session')]
 #[Title('Save a finished quiz as a study session')]
 #[Description(<<<'TEXT'
@@ -91,7 +96,6 @@ class RecordStudySessionTool extends Tool
 
         $learner = $currentUser->currentAuthenticatedUser();
 
-        // The route's guard has already refused anyone else. Answering like a learner with no lists would hide a wiring mistake.
         if ($learner === null) {
             return Response::error('Sign in to save a quiz.');
         }
@@ -99,7 +103,6 @@ class RecordStudySessionTool extends Tool
         $deck = new EntityId($input['deck']);
         $viewable = $catalogues->getViewableCatalogue($deck, $learner);
 
-        // A missing list and a private list of someone else answer the same, so nothing says which lists exist.
         if ($viewable->isFailure()) {
             return $this->failureOf($viewable);
         }

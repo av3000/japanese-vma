@@ -152,6 +152,29 @@ final class ListChangeToolsTest extends TestCase
         $this->assertSame(1, $this->entries($theirsPublic, $word['id']), 'a stranger could not take it off');
     }
 
+    public function test_someone_elses_public_list_answers_the_same_even_with_an_item_of_the_wrong_kind_or_a_sentence_list(): void
+    {
+        $other = User::factory()->create();
+        $publicKanji = $this->list($other, SavedListType::KANJIS);
+        $publicSentences = $this->list($other, SavedListType::SENTENCES);
+        $word = $this->word('猫');
+
+        $admin = User::factory()->create();
+        $admin->assignRole(UserRole::ADMIN->value);
+        $adminToken = $this->connectAssistant($admin)['access_token'];
+
+        foreach ([$this->token, $adminToken] as $token) {
+            $missing = $this->add($token, (string) Str::uuid(), $word['uuid'])->assertOk()->json('result');
+
+            foreach ([$publicKanji, $publicSentences] as $list) {
+                $this->assertSame($missing, $this->add($token, $list->uuid, $word['uuid'])->json('result'));
+                $this->assertSame($missing, $this->remove($token, $list->uuid, $word['uuid'])->json('result'));
+            }
+        }
+
+        $this->assertSame(0, DB::table('customlist_object')->count());
+    }
+
     public function test_an_item_of_the_wrong_kind_is_refused_and_names_both_kinds(): void
     {
         $kanjiList = $this->list($this->learner, SavedListType::KANJIS);

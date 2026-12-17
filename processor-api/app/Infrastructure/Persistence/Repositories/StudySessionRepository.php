@@ -84,6 +84,9 @@ final class StudySessionRepository implements StudySessionRepositoryInterface
             : new StoredFinishedSession($this->mapper->mapToDomain($entity), $entity->client_fingerprint);
     }
 
+    /**
+     * The attempts are plain inserts (they bypass the model casts, hence the JSON): the session is new, so none can clash.
+     */
     public function saveFinished(DomainStudySession $session, ObjectTemplateType $itemType, array $attempts, string $key, string $fingerprint): ?DomainStudySession
     {
         return DB::transaction(function () use ($session, $itemType, $attempts, $key, $fingerprint): ?DomainStudySession {
@@ -103,7 +106,6 @@ final class StudySessionRepository implements StudySessionRepositoryInterface
 
             $entity = PersistenceStudySession::query()->with('catalogue')->where('uuid', $session->getUuid()->value())->firstOrFail();
 
-            // `insertOrIgnore` bypasses the model casts, hence the JSON. The session is new, so none of these can clash.
             StudyAttempt::query()->insert(array_map(fn (StudyAttemptDTO $attempt): array => [
                 'session_id' => $entity->id,
                 'item_id' => $attempt->itemId,

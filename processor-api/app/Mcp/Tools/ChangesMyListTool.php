@@ -30,6 +30,11 @@ use Laravel\Mcp\Server\Tool;
  *
  * The service's own failure messages name integer item ids, so none of them is passed on: each
  * failure code is mapped to a message written here.
+ *
+ * `handle` answers a missing list, a list private to someone else and a list public to someone else with
+ * the same message, and does so before it looks at the list's kind or the item's kind, so the answer says
+ * nothing about which lists exist. A learner is always present: the route's guard has already refused
+ * anyone else, and answering as if they had no lists would hide a wiring mistake.
  */
 abstract class ChangesMyListTool extends Tool
 {
@@ -81,7 +86,6 @@ abstract class ChangesMyListTool extends Tool
 
         $learner = $currentUser->currentAuthenticatedUser();
 
-        // The route's guard has already refused anyone else. Answering like a learner with no lists would hide a wiring mistake.
         if ($learner === null) {
             return Response::error('Sign in to change your lists.');
         }
@@ -95,14 +99,17 @@ abstract class ChangesMyListTool extends Tool
         $listUuid = new EntityId($input['list']);
         $viewable = $catalogues->getViewableCatalogue($listUuid, $learner);
 
-        // Missing, private to someone else and public to someone else all answer the same, so the
-        // answer says nothing about which lists exist.
         if ($viewable->isFailure()) {
             return $this->failureOf($viewable);
         }
 
         /** @var Catalogue $catalogue */
         $catalogue = $viewable->getData();
+
+        if (! $learner->id->equals($catalogue->getOwnerId())) {
+            return Response::error(self::NOT_YOUR_LIST);
+        }
+
         $held = FlashcardQuestion::baseType($catalogue->getType());
 
         if ($held === null || DeckKind::fromListType($held) === null) {
