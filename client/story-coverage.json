@@ -26,6 +26,7 @@
   "src/routes/ArticleCreate": "covered-by: src/components/features/articles/ArticleForm.stories.tsx (the route only wraps it)",
   "src/routes/CatalogueCreate": "covered-by: src/components/features/catalogues/CatalogueForm.stories.tsx (the route only wraps it)",
   "src/routes/CatalogueDetails/index.tsx": "covered-by: src/routes/ArticleDetails/ArticleDetails.stories.tsx (same route-state pattern)",
+  "src/components/features/assistants/ConnectedAssistants/CopyAddress.tsx": "covered-by: src/components/features/assistants/ConnectedAssistants/ConnectedAssistants.stories.tsx (CopiesAddress and CopyRefused)",
   "src/routes/ConnectedAssistants": "covered-by: src/components/features/assistants/ConnectedAssistants/ConnectedAssistants.stories.tsx (the route only wraps it)",
   "src/routes/Dashboard/dashboardTestRoute.tsx": "not-visual",
   "src/routes/Login": "covered-by: src/components/features/auth/Login/Login.stories.tsx (the route only wraps it)",
