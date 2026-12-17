@@ -129,7 +129,7 @@ final class ApiTokenGuard extends TokenGuard
                     'provider' => $client?->provider ?: null,
                     'clientCredentials' => $client?->hasGrantType('client_credentials') ?? false,
                     // Only an assistant registers as a public client that signs in with an authorization code.
-                    'assistant' => $client !== null && ! $client->confidential() && $client->hasGrantType('authorization_code'),
+                    'assistant' => AssistantClient::is($client),
                 ];
             },
         );

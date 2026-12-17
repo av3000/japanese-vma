@@ -16,7 +16,7 @@ interface AccountMenuProps {
 }
 
 /**
- * The signed-in user's name as a disclosure: Dashboard, a divider, then Log out as the
+ * The signed-in user's name as a disclosure: Dashboard, Connected assistants, a divider, then Log out as the
  * destructive last item. A disclosure with a list, not an ARIA menu, like the nav groups.
  */
 export const AccountMenu: React.FC<AccountMenuProps> = ({ name, id, onLogout, onSelect, className }) => (
@@ -29,6 +29,11 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({ name, id, onLogout, on
 		<li>
 			<NavLink className={navLinkClass} to="/dashboard" onClick={onSelect}>
 				Dashboard
+			</NavLink>
+		</li>
+		<li>
+			<NavLink className={navLinkClass} to="/settings/assistants" onClick={onSelect}>
+				Connected assistants
 			</NavLink>
 		</li>
 		{/* A visual divider only: a `role="separator"` here would no longer be a list item. */}

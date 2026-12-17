@@ -150,7 +150,7 @@ describe('Header navigation semantics', () => {
 		expect(document.activeElement).toBe(button);
 	});
 
-	it('shows only the name in the bar, with Dashboard, a divider and Log out last behind it', () => {
+	it('shows only the name in the bar, with Dashboard, Connected assistants, a divider and Log out last behind it', () => {
 		const button = must(
 			accountList().querySelector<HTMLButtonElement>('button[aria-controls="account-nav-group"]'),
 		);
@@ -165,10 +165,10 @@ describe('Header navigation semantics', () => {
 		const items = Array.from(list.children);
 		expect(
 			items.map((item) => (item.getAttribute('aria-hidden') === 'true' ? 'divider' : item.textContent)),
-		).toEqual(['Dashboard', 'divider', 'Log out']);
-		expect(hrefs(list)).toEqual(['/dashboard']);
+		).toEqual(['Dashboard', 'Connected assistants', 'divider', 'Log out']);
+		expect(hrefs(list)).toEqual(['/dashboard', '/settings/assistants']);
 
-		click(must(items[2].querySelector('button')));
+		click(must(items[3].querySelector('button')));
 		expect(logout).toHaveBeenCalledTimes(1);
 	});
 
@@ -210,7 +210,7 @@ describe('Header menu drawer', () => {
 		const accountButton = must(account.querySelector<HTMLButtonElement>('button[aria-controls]'));
 		expect(accountButton.textContent?.trim()).toBe('Alana');
 		click(accountButton);
-		expect(hrefs(account)).toEqual(['/dashboard']);
+		expect(hrefs(account)).toEqual(['/dashboard', '/settings/assistants']);
 		expect(account.textContent).toContain('Log out');
 	});
 
