@@ -59,7 +59,7 @@ const renderItems = async (props: Partial<React.ComponentProps<typeof CatalogueI
 	return renderWithAct(
 		<QueryClientProvider client={queryClient}>
 			<MemoryRouter>
-				<CatalogueItems catalogueUuid={UUID} payloadItems={[]} isOwner={false} showSave={false} {...props} />
+				<CatalogueItems catalogueUuid={UUID} payloadItems={[]} isOwner={false} itemsCount={1} showSave={false} {...props} />
 			</MemoryRouter>
 		</QueryClientProvider>,
 	);
@@ -168,14 +168,15 @@ describe('CatalogueItems', () => {
 		await view.unmount();
 	});
 
-	it('says an empty catalogue is empty, with a hint for its owner only', async () => {
-		const guest = await renderItems({ catalogueType: TYPES.articles });
+	it('says an empty catalogue is empty, with a hint for its owner only and nothing to manage', async () => {
+		const guest = await renderItems({ catalogueType: TYPES.articles, itemsCount: 0 });
 		expect(guest.container.textContent).toContain('This catalogue has no items yet.');
 		expect(guest.container.textContent).not.toContain('Save to a catalogue');
 		await guest.unmount();
 
-		const owner = await renderItems({ catalogueType: TYPES.articles, isOwner: true });
+		const owner = await renderItems({ catalogueType: TYPES.articles, isOwner: true, itemsCount: 0 });
 		expect(owner.container.textContent).toContain('Use Save to a catalogue on any article page');
+		expect(button(owner.container, 'Manage items')).toBeUndefined();
 		await owner.unmount();
 	});
 

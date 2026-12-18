@@ -148,6 +148,7 @@ const CatalogueContent = ({ catalogue }: CatalogueContentProps) => {
 						catalogueType={catalogue.type}
 						payloadItems={catalogue.items}
 						isOwner={isOwner}
+						itemsCount={catalogue.items_count}
 						showSave={isAuthenticated}
 					/>
 				}
