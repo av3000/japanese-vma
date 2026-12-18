@@ -24,6 +24,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Token;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -243,11 +244,13 @@ class UserResourceTest extends TestCase
     public function test_revoke_tokens_revokes_every_token_and_records_activity(): void
     {
         $user = $this->createPanelUser();
+        // Passport lists a user's tokens through their client, so the client row has to exist.
+        $client = app(ClientRepository::class)->createPersonalAccessGrantClient('Test Personal Access Client');
         foreach (['one', 'two'] as $name) {
             Token::query()->forceCreate([
                 'id' => Str::random(80),
                 'user_id' => $user->id,
-                'client_id' => 1,
+                'client_id' => $client->id,
                 'name' => $name,
                 'scopes' => [],
                 'revoked' => false,

@@ -35,6 +35,8 @@ interface CatalogueItemsProps {
 	/** The detail payload's `items`, read only for article catalogues. */
 	payloadItems: unknown[];
 	isOwner: boolean;
+	/** The catalogue's item count; with none, there is nothing to manage and the toggle is hidden. */
+	itemsCount: number;
 	/** Signed-in viewers get a Save column on kanji and word rows. */
 	showSave: boolean;
 }
@@ -119,6 +121,7 @@ export const CatalogueItems: React.FC<CatalogueItemsProps> = ({
 	catalogueType,
 	payloadItems,
 	isOwner,
+	itemsCount,
 	showSave,
 }) => {
 	const family = resolveCatalogueFamily(catalogueType);
@@ -130,7 +133,8 @@ export const CatalogueItems: React.FC<CatalogueItemsProps> = ({
 		onClose: () => setPendingRemoval(null),
 	});
 	const removeItem = useRemoveCatalogueItem(catalogueUuid, family ?? 'articles');
-	const canManage = isOwner && isManaging;
+	const canOfferManaging = isOwner && itemsCount > 0;
+	const canManage = canOfferManaging && isManaging;
 
 	const askToRemove = useCallback(
 		(id: number, label: string) => {
@@ -181,7 +185,7 @@ export const CatalogueItems: React.FC<CatalogueItemsProps> = ({
 
 	return (
 		<section className={styles.items} aria-label="Items">
-			{isOwner ? (
+			{canOfferManaging ? (
 				<div className={styles.toolbar}>
 					<Button
 						variant="outline"

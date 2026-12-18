@@ -7,10 +7,12 @@ namespace App\Infrastructure\Persistence\Repositories;
 use App\Application\Study\Interfaces\Repositories\StudySessionRepositoryInterface;
 use App\Domain\Shared\Enums\ObjectTemplateType;
 use App\Domain\Shared\ValueObjects\EntityId;
+use App\Domain\Study\DTOs\StoredFinishedSession;
 use App\Domain\Study\DTOs\StudyAttemptDTO;
 use App\Domain\Study\Models\StudySession as DomainStudySession;
 use App\Infrastructure\Persistence\Models\StudyAttempt;
 use App\Infrastructure\Persistence\Models\StudySession as PersistenceStudySession;
+use Illuminate\Support\Facades\DB;
 
 final class StudySessionRepository implements StudySessionRepositoryInterface
 {
@@ -67,5 +69,56 @@ final class StudySessionRepository implements StudySessionRepositoryInterface
         $entity->save();
 
         return $this->mapper->mapToDomain($entity);
+    }
+
+    public function findByClientKey(int $userId, string $key): ?StoredFinishedSession
+    {
+        $entity = PersistenceStudySession::query()
+            ->with('catalogue')
+            ->where('user_id', $userId)
+            ->where('client_key', $key)
+            ->first();
+
+        return $entity === null
+            ? null
+            : new StoredFinishedSession($this->mapper->mapToDomain($entity), $entity->client_fingerprint);
+    }
+
+    /**
+     * The attempts are plain inserts (they bypass the model casts, hence the JSON): the session is new, so none can clash.
+     */
+    public function saveFinished(DomainStudySession $session, ObjectTemplateType $itemType, array $attempts, string $key, string $fingerprint): ?DomainStudySession
+    {
+        return DB::transaction(function () use ($session, $itemType, $attempts, $key, $fingerprint): ?DomainStudySession {
+            $now = now();
+
+            $inserted = PersistenceStudySession::query()->insertOrIgnore([
+                ...$this->mapper->mapToEntity($session),
+                'client_key' => $key,
+                'client_fingerprint' => $fingerprint,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            if ($inserted === 0) {
+                return null;
+            }
+
+            $entity = PersistenceStudySession::query()->with('catalogue')->where('uuid', $session->getUuid()->value())->firstOrFail();
+
+            StudyAttempt::query()->insert(array_map(fn (StudyAttemptDTO $attempt): array => [
+                'session_id' => $entity->id,
+                'item_id' => $attempt->itemId,
+                'entity_type_uuid' => $itemType->value,
+                'attempt_no' => $attempt->attemptNo,
+                'given_answer' => $attempt->givenAnswer,
+                'expected_answers' => json_encode($attempt->expectedAnswers, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'is_correct' => $attempt->isCorrect,
+                'response_ms' => $attempt->responseMs,
+                'answered_at' => $now,
+            ], $attempts));
+
+            return $this->mapper->mapToDomain($entity);
+        });
     }
 }

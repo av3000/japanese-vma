@@ -115,7 +115,7 @@ class Handler extends ExceptionHandler
             ], HttpStatus::UNPROCESSABLE_ENTITY->value);
         }
 
-        if ($exception instanceof AuthenticationException && ($request->expectsJson() || $request->is('api/*'))) {
+        if ($exception instanceof AuthenticationException && ($request->expectsJson() || $request->is('api/*', 'mcp/*'))) {
             return response()->json([
                 'type' => HttpStatus::UNAUTHORIZED->getTypeUri(),
                 'title' => 'Unauthenticated',
@@ -187,6 +187,32 @@ class Handler extends ExceptionHandler
     public function register()
     {
         // Custom handling, runs after render.
+    }
+
+    /**
+     * A signed-out visitor to the "Allow" page of an AI assistant goes to the website's login page
+     * and comes back to the same request. The backend has no login page of its own: the learner
+     * signs in on the website, and the session cookie belongs to the website's host (ADR 0004).
+     */
+    protected function unauthenticated($request, AuthenticationException $exception)
+    {
+        if ($request->is('oauth/*') && ! $this->shouldReturnJson($request, $exception)) {
+            return redirect()->away($this->websiteLoginUrl($request));
+        }
+
+        return parent::unauthenticated($request, $exception);
+    }
+
+    private function websiteLoginUrl(Request $request): string
+    {
+        $login = rtrim((string) config('app.frontend_url'), '/').'/login';
+
+        // Only the "Allow" page is worth coming back to. The website accepts only this path.
+        if ($request->isMethod('GET') && $request->is('oauth/authorize')) {
+            return $login.'?'.http_build_query(['returnTo' => $request->getRequestUri()]);
+        }
+
+        return $login;
     }
 
     private function buildLogContext(Request $request, Throwable $exception, array $context = []): array

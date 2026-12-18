@@ -2,23 +2,23 @@
 
 namespace App\Http;
 
-use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Http\Models\Article;
+use App\Http\Models\Comment;
+use App\Http\Models\CustomList;
+use App\Http\Models\Download;
+use App\Http\Models\Like;
+use App\Http\Models\Post;
+use App\Http\Models\Role;
+use App\Http\Models\View;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Passport\Contracts\OAuthenticatable;
 use Laravel\Passport\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
-use App\Http\Models\Role;
-use App\Http\Models\Article;
-use App\Http\Models\Like;
-use App\Http\Models\Download;
-use App\Http\Models\View;
-use App\Http\Models\Comment;
-use App\Http\Models\Post;
-use App\Http\Models\CustomList;
 
-class User extends Authenticatable
+class User extends Authenticatable implements OAuthenticatable
 {
-    use Notifiable, HasApiTokens, HasRoles;
+    use HasApiTokens, HasRoles, Notifiable;
 
     protected $guard_name = 'api';
 

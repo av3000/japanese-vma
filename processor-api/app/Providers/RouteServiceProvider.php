@@ -103,5 +103,16 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('mcp', function (Request $request) {
             return Limit::perMinute((int) config('study_mcp.rate_per_minute'))->by($request->ip());
         });
+
+        // The signed-in MCP server: one bucket per learner, after the token has named them.
+        RateLimiter::for('mcp-user', function (Request $request) {
+            return Limit::perMinute((int) config('study_mcp.user_rate_per_minute'))
+                ->by('mcp-user:'.($request->user('mcp')?->getAuthIdentifier() ?? $request->ip()));
+        });
+
+        // Registering an assistant is open to anyone, so it is limited by address.
+        RateLimiter::for('mcp-register', function (Request $request) {
+            return Limit::perHour((int) config('study_mcp.register_per_hour'))->by($request->ip());
+        });
     }
 }

@@ -2126,6 +2126,107 @@
                 }
             }
         },
+        "/me/assistants": {
+            "get": {
+                "operationId": "connectedAssistant.index",
+                "description": "`connect_url` is the address of the signed-in MCP server, to paste into an assistant's settings; it is\nnull where that server is switched off.",
+                "summary": "GET /api/v1/me/assistants\nThe assistants the signed-in learner approved and that can still renew their access",
+                "tags": [
+                    "ConnectedAssistant"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ConnectedAssistantResource"
+                                            }
+                                        },
+                                        "connect_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "data",
+                                        "connect_url"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/me/assistants/{uuid}": {
+            "delete": {
+                "operationId": "connectedAssistant.destroy",
+                "summary": "DELETE /api/v1/me/assistants/{uuid}\nEnds the signed-in learner's access for one assistant; another learner's connection answers 404",
+                "tags": [
+                    "ConnectedAssistant"
+                ],
+                "parameters": [
+                    {
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "204": {
+                        "description": "The assistant can no longer use the learner's account",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such assistant, or it belongs to another learner",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetailsResource"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/japanese-material/stats": {
             "get": {
                 "operationId": "corpusStats.show",
@@ -5447,6 +5548,34 @@
                     "correct_count"
                 ],
                 "title": "CompleteStudySessionRequest"
+            },
+            "ConnectedAssistantResource": {
+                "type": "object",
+                "properties": {
+                    "uuid": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "redirect_uri": {
+                        "type": "string"
+                    },
+                    "connected_at": {
+                        "type": "string"
+                    },
+                    "last_renewed_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "uuid",
+                    "name",
+                    "redirect_uri",
+                    "connected_at",
+                    "last_renewed_at"
+                ],
+                "title": "ConnectedAssistantResource"
             },
             "CorpusStatsResource": {
                 "type": "object",
