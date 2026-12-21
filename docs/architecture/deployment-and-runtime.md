@@ -19,6 +19,7 @@ The production topology is intentionally cross-system:
 | Website requests to the API | The frontend service's nginx forwards `/api/` to the backend web service, so the browser sees one origin (ADR 0004) |
 | Real-time transport (Laravel Reverb) | Render, always-on web service `japanese-vma-reverb` running the backend image with `php artisan reverb:start --host=0.0.0.0 --port=$PORT` (ADR 0002) |
 | Queue worker | Docker Compose (`processor-api/.deploy/worker/`); no production host deployed yet (#709) |
+| Scheduler | No runtime deployed yet (#210). The registered tasks (`article-processing:sweep-stale`, `passport:purge`) do not run until one is |
 | Shared Redis queue/cache coordination | Upstash Redis |
 | Primary application persistence | PostgreSQL database configuration |
 

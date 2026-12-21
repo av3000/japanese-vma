@@ -28,6 +28,12 @@ class Kernel extends ConsoleKernel
         $schedule->command('article-processing:sweep-stale')
             ->everyFiveMinutes()
             ->withoutOverlapping();
+
+        // Revoked and expired tokens, refresh tokens and authorization codes are deleted after seven
+        // days of retention. Every renewal of a connected assistant leaves a revoked pair behind.
+        $schedule->command('passport:purge')
+            ->dailyAt('03:30')
+            ->withoutOverlapping();
     }
 
     /**
