@@ -58,7 +58,7 @@ export const Loading: Story = {
 	},
 };
 
-/** A signed-in user sees only their name; Dashboard and Log out sit behind it. */
+/** A signed-in user sees only their name; Dashboard, Connected assistants and Log out sit behind it. */
 export const SignedIn: Story = {
 	parameters: { auth: signedInAs('Hanako') },
 	play: async ({ canvasElement }) => {
@@ -74,6 +74,10 @@ export const SignedIn: Story = {
 				'href',
 				'/dashboard',
 			);
+			await expect(within(account).getByRole('link', { name: 'Connected assistants' })).toHaveAttribute(
+				'href',
+				'/settings/assistants',
+			);
 			await userEvent.click(within(account).getByRole('button', { name: 'Log out' }));
 			await expect(authSpies.logout).toHaveBeenCalled();
 			return;
@@ -86,6 +90,10 @@ export const SignedIn: Story = {
 		const button = drawer.getByRole('button', { name: 'Hanako' });
 		await userEvent.click(button);
 		await expect(drawer.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
+		await expect(drawer.getByRole('link', { name: 'Connected assistants' })).toHaveAttribute(
+			'href',
+			'/settings/assistants',
+		);
 		await expect(drawer.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
 
 		const trigger = canvas.getByRole('button', { name: 'Open navigation' });

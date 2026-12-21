@@ -8,7 +8,7 @@ use App\Support\JapaneseDataImport\JapaneseDataImporter;
 use Database\Seeders\UserTableSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\DB;
+use Laravel\Passport\Client;
 use Laravel\Passport\Passport;
 use Throwable;
 
@@ -131,14 +131,10 @@ class SetupApplication extends Command
 
     private function ensurePersonalAccessClient(): string
     {
-        if (config('passport.personal_access_client.id') && config('passport.personal_access_client.secret')) {
-            return 'provided through environment variables';
-        }
-
-        $exists = DB::table('oauth_clients')
-            ->where('personal_access_client', true)
+        $exists = Passport::client()->newQuery()
             ->where('revoked', false)
-            ->exists();
+            ->get()
+            ->contains(static fn (Client $client): bool => $client->hasGrantType('personal_access'));
 
         if ($exists) {
             return 'already present';

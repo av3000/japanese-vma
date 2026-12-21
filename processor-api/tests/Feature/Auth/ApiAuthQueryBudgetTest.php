@@ -14,6 +14,7 @@ use App\Infrastructure\Persistence\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Once;
 use Illuminate\Testing\TestResponse;
 use Laravel\Passport\Client;
 use Laravel\Passport\Token;
@@ -162,13 +163,14 @@ final class ApiAuthQueryBudgetTest extends TestCase
 
     /**
      * One signed-in GET that behaves like a fresh request. Inside one test the guard keeps the user
-     * it resolved, and every route keeps its controller, whose current-user provider keeps the
-     * principal too. Production never sees either because each request is a fresh container, so
-     * both are dropped first.
+     * it resolved, every route keeps its controller, whose current-user provider keeps the
+     * principal too, and Passport remembers each client row it read through `once()`. Production
+     * never sees any of these because each request is a fresh container, so all are dropped first.
      */
     private function signedInRequest(string $token, string $url): TestResponse
     {
         $this->app->make('auth')->forgetGuards();
+        Once::flush();
 
         foreach ($this->app->make('router')->getRoutes() as $route) {
             $route->flushController();

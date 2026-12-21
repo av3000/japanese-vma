@@ -47,7 +47,7 @@ const meta = {
 	title: 'Features/Catalogues/CatalogueItems',
 	component: CatalogueItems,
 	parameters: { layout: 'padded', seeds: [] as QuerySeed[] },
-	args: { catalogueUuid: UUID, catalogueType: TYPES.kanji, payloadItems: [], isOwner: false, showSave: false },
+	args: { catalogueUuid: UUID, catalogueType: TYPES.kanji, payloadItems: [], isOwner: false, itemsCount: 25, showSave: false },
 	decorators: [
 		(Story) => (
 			<div style={{ maxWidth: 720 }}>
@@ -98,6 +98,7 @@ export const Sentences500: Story = {
 export const Articles: Story = { args: { catalogueType: TYPES.articles, payloadItems: articleItems } };
 
 export const EmptyForAGuest: Story = {
+	args: { itemsCount: 0 },
 	parameters: { seeds: [firstPage('kanji', [])] },
 	play: async ({ canvasElement }) => {
 		await expect(within(canvasElement).getByText('This catalogue has no items yet.')).toBeVisible();
@@ -105,10 +106,11 @@ export const EmptyForAGuest: Story = {
 };
 
 export const EmptyForTheOwner: Story = {
-	args: { isOwner: true, catalogueType: TYPES.words },
+	args: { isOwner: true, catalogueType: TYPES.words, itemsCount: 0 },
 	parameters: { seeds: [firstPage('words', [])] },
 	play: async ({ canvasElement }) => {
 		await expect(within(canvasElement).getByText(/Use Save to a catalogue on any word page/)).toBeVisible();
+		await expect(within(canvasElement).queryByRole('button', { name: 'Manage items' })).toBeNull();
 	},
 };
 

@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 describe('lazy route loading coverage', () => {
 	const source = readFileSync(fileURLToPath(new URL('./routes.tsx', import.meta.url)), 'utf8');
 
-	it('constructs all 28 lazy page modules through createLazyRoute', () => {
-		expect(source.match(/createLazyRoute\s*\(/g)).toHaveLength(28);
+	it('constructs all 29 lazy page modules through createLazyRoute', () => {
+		expect(source.match(/createLazyRoute\s*\(/g)).toHaveLength(29);
 	});
 
 	it('keeps the Study route public and lazy', () => {

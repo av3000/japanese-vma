@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { parseAuthError } from '@/api/auth/authError';
@@ -10,7 +10,8 @@ import { FormField, Input } from '@/components/shared/FormControls';
 import { Stack } from '@/components/shared/layout';
 import { useAuth } from '@/hooks/useAuth';
 import { AuthCard } from '../AuthCard';
-import { resolveReturnTo } from '../returnTo';
+import { readAssistantReturn } from '../returnTo';
+import { useReturnAfterSignIn } from '../useReturnAfterSignIn';
 
 // No strength rules here: accounts created before the current password policy must still sign in.
 const loginSchema = z.object({
@@ -21,7 +22,6 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 const LoginForm: React.FC = () => {
-	const navigate = useNavigate();
 	const location = useLocation();
 	const { login, sessionExpired, clearSessionExpired, isAuthenticated } = useAuth();
 	const [generalError, setGeneralError] = useState<string | null>(null);
@@ -38,11 +38,10 @@ const LoginForm: React.FC = () => {
 
 	// The one navigation path: a successful login flips `isAuthenticated`, and so does arriving here
 	// already signed in.
-	useEffect(() => {
-		if (isAuthenticated) {
-			navigate(resolveReturnTo(location.state), { replace: true });
-		}
-	}, [isAuthenticated, location.state, navigate]);
+	useReturnAfterSignIn(isAuthenticated);
+
+	// An AI assistant's "Allow" page sent the visitor here, and they return to it after signing in.
+	const isConnectingAssistant = readAssistantReturn(location.search) !== null;
 
 	const onSubmit = async (values: LoginValues) => {
 		setGeneralError(null);
@@ -71,6 +70,10 @@ const LoginForm: React.FC = () => {
 		<Alert tone="danger">{generalError}</Alert>
 	) : sessionExpired ? (
 		<Alert tone="warning">Your session expired. Log in again to continue.</Alert>
+	) : isConnectingAssistant ? (
+		<Alert tone="info">
+			Log in to continue connecting your AI assistant. You will choose whether to allow it next.
+		</Alert>
 	) : null;
 
 	return (
@@ -80,7 +83,7 @@ const LoginForm: React.FC = () => {
 			footer={
 				<>
 					New here?{' '}
-					<Link to="/register" state={location.state}>
+					<Link to={{ pathname: '/register', search: location.search }} state={location.state}>
 						Create an account
 					</Link>
 				</>

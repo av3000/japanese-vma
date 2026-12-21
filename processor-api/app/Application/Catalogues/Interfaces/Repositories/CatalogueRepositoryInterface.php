@@ -51,6 +51,12 @@ interface CatalogueRepositoryInterface
     public function findByPublicUid(EntityId $uuid): ?Catalogue;
 
     /**
+     * Takes the catalogue's row lock until the surrounding transaction ends, so that two changes to
+     * its items run one after the other. Call it inside a transaction.
+     */
+    public function lockForItemChange(int $catalogueId): void;
+
+    /**
      * Look a catalogue up by its legacy integer primary key.
      *
      * Only the legacy-id resolver should need this; every other read path takes

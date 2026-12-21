@@ -15,6 +15,7 @@ use App\Infrastructure\Persistence\Models\User as PersistenceUser;
 use App\Infrastructure\Persistence\Repositories\UserMapper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Laravel\Passport\AccessToken;
 use LogicException;
 
 final class PassportCurrentUserProvider implements CurrentUserProviderInterface
@@ -27,6 +28,12 @@ final class PassportCurrentUserProvider implements CurrentUserProviderInterface
     public const ADMIN_FLAG_CACHE_SECONDS = 1800;
 
     private const ADMIN_FLAG_CACHE_KEY_PREFIX = 'auth.is-admin.';
+
+    /** The guard that signs in the AI assistants of the signed-in MCP server. */
+    public const ASSISTANT_GUARD = 'mcp';
+
+    /** Routes of the signed-in MCP servers are named `mcp.<server>`; the one named here is MyStudyServer's. */
+    public const ASSISTANT_ROUTES = 'mcp.*';
 
     private bool $principalResolved = false;
 
@@ -59,7 +66,24 @@ final class PassportCurrentUserProvider implements CurrentUserProviderInterface
             return null;
         }
 
-        return $this->authenticatedUser = self::authenticatedUserFor($user);
+        return $this->authenticatedUser = $this->isAssistantRequest()
+            ? self::assistantFor($user)
+            : self::authenticatedUserFor($user);
+    }
+
+    /**
+     * The same learner as an assistant acts for them: never an admin, whatever roles they hold. An
+     * assistant works from a conversation nobody on the site sees, so staff powers stay on the
+     * website, and every policy behind the services treats the learner as an ordinary one.
+     */
+    public static function assistantFor(PersistenceUser $user): AuthenticatedUser
+    {
+        return new AuthenticatedUser(
+            id: new UserId((int) $user->id),
+            uuid: new EntityId((string) $user->uuid),
+            name: new UserName((string) $user->name),
+            isAdmin: false,
+        );
     }
 
     /**
@@ -101,7 +125,13 @@ final class PassportCurrentUserProvider implements CurrentUserProviderInterface
 
     public function currentAccessTokenId(): ?string
     {
-        $tokenId = $this->currentPrincipal()?->token()?->getKey();
+        $token = $this->currentPrincipal()?->token();
+
+        if (! $token instanceof AccessToken) {
+            return null;
+        }
+
+        $tokenId = $token->oauth_access_token_id;
 
         return $tokenId === null ? null : (string) $tokenId;
     }
@@ -113,13 +143,23 @@ final class PassportCurrentUserProvider implements CurrentUserProviderInterface
         }
 
         $this->principalResolved = true;
-        $principal = $this->request->user('sanctum') ?? $this->request->user('api');
+
+        // On a signed-in MCP route only the `mcp` guard counts. The others would each read the same
+        // Bearer token again, and `api` refuses it anyway.
+        $principal = $this->isAssistantRequest()
+            ? $this->request->user(self::ASSISTANT_GUARD)
+            : ($this->request->user('sanctum') ?? $this->request->user('api'));
 
         if ($principal !== null && ! $principal instanceof PersistenceUser) {
-            throw new LogicException('The sanctum and api guards must resolve a persistence User.');
+            throw new LogicException('The sanctum, api and mcp guards must resolve a persistence User.');
         }
 
         return $this->principal = $principal;
+    }
+
+    private function isAssistantRequest(): bool
+    {
+        return (bool) $this->request->routeIs(self::ASSISTANT_ROUTES);
     }
 
     private static function isAdmin(PersistenceUser $user): bool
