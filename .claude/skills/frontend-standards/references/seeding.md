@@ -61,6 +61,8 @@ Generic upstream rules that a reviewer would not cite in this app: micro-optimis
 
 Three rules that are not upstream, written from the react.dev documentation ("You Might Not Need an Effect"): `rerender-lift-or-pass-down`, `rerender-no-effect-chains`, `rerender-reset-state-with-key`.
 
+`repo-memo-needs-a-reader` comes from a maintainer decision (#827) after a sweep found memos that nothing compared.
+
 ## Added
 
 - From the retired repo skill `react-best-practices` (TanStack Query and SPA guidance with no upstream equivalent): `client-query-keys`, `client-query-pending-vs-fetching`, `async-public-routes-no-auth-wait`.

@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useDashboardCounts, type DashboardCounts } from '@/api/dashboard/useDashboardCounts';
 import { DashboardTabs } from '@/components/features/dashboard/DashboardTabs';
@@ -48,15 +48,12 @@ const Dashboard: React.FC = () => {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const counts = useDashboardCounts(user?.uuid);
 
-	const updateView = useCallback<DashboardViewChange>(
-		(patch, { replace = false } = {}) => {
-			setSearchParams(
-				(current) => serializeDashboardViewState({ ...parseDashboardSearchParams(current), ...patch }),
-				{ replace },
-			);
-		},
-		[setSearchParams],
-	);
+	const updateView: DashboardViewChange = (patch, { replace = false } = {}) => {
+		setSearchParams(
+			(current) => serializeDashboardViewState({ ...parseDashboardSearchParams(current), ...patch }),
+			{ replace },
+		);
+	};
 
 	if (isLoading || !user) {
 		return <PageLoading family="dashboard" />;

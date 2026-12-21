@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SEARCH_DEBOUNCE_MS, useDebouncedValue } from '@/hooks/useDebouncedValue';
 
 /**
@@ -31,7 +31,7 @@ export const useDashboardKeyword = (urlValue: string, commit: (value: string) =>
 	}, [debounced]);
 
 	/** Enter, or the search button: apply what is typed without waiting out the pause. */
-	const applyNow = useCallback(() => flush(), [flush]);
+	const applyNow = flush;
 
 	return { draft, setDraft, applyNow };
 };

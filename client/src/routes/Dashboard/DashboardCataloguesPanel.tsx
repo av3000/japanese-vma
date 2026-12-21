@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import type { FetchCataloguesFilters } from '@/api/catalogues/catalogues';
 import { useDeleteCatalogueMutation } from '@/api/catalogues/hooks/useDeleteCatalogueMutation';
@@ -99,14 +99,11 @@ const emptyLists = (view: DashboardViewState): DataTableEmpty => {
 
 /** The Lists tab: the signed-in user's lists, with search, a type filter and a sort. */
 const DashboardCataloguesPanel: React.FC<DashboardCataloguesPanelProps> = ({ user, view, onViewChange }) => {
-	const commitKeyword = useCallback((q: string) => onViewChange({ q }, { replace: true }), [onViewChange]);
+	const commitKeyword = (q: string) => onViewChange({ q }, { replace: true });
 	const { draft, setDraft, applyNow } = useDashboardKeyword(view.q, commitKeyword);
 
 	const { q, listType, listSort } = view;
-	const filters = useMemo(
-		() => dashboardCatalogueFilters(user.uuid, { q, listType, listSort }),
-		[user.uuid, q, listType, listSort],
-	);
+	const filters = dashboardCatalogueFilters(user.uuid, { q, listType, listSort });
 	const { catalogues, ...query } = useInfiniteCatalogues({ filters });
 
 	const deleteMutation = useDeleteCatalogueMutation();

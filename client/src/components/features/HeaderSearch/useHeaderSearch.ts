@@ -50,10 +50,7 @@ export const useHeaderSearch = (onDone?: () => void): HeaderSearchState => {
 	// Counts belong to the query they were asked for; while the reader types on, none show.
 	const counts = debouncedQuery.trim() === query.trim() ? fetched.counts : null;
 
-	const resolution = React.useMemo(
-		() => resolveScope({ query, picked, lastScope: memory.lastScope, counts }),
-		[query, picked, memory.lastScope, counts],
-	);
+	const resolution = resolveScope({ query, picked, lastScope: memory.lastScope, counts });
 	const hasQuery = query.trim() !== '';
 	const activeIndex = activeScope === null ? 0 : Math.max(0, resolution.order.indexOf(activeScope));
 	const scope = resolution.order[0];

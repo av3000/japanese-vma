@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useInfiniteArticles } from '@/api/articles/hooks/useInfiniteArticles';
 import type { ArticleIndexJlptLevelsItem } from '@/api/generated/model/articleIndexJlptLevelsItem';
@@ -49,7 +49,7 @@ const ArticleList: React.FC = () => {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const { isAuthenticated } = useAuth();
 
-	const filterState = useMemo(() => parseArticleListSearchParams(searchParams), [searchParams]);
+	const filterState = parseArticleListSearchParams(searchParams);
 
 	// This route renders the facet controls, so it is the one caller that pays for them.
 	// Known cost: include_facets is part of the infinite query key, so every Load More
@@ -57,10 +57,7 @@ const ArticleList: React.FC = () => {
 	// Two bounded queries per page today. Split facets into their own query keyed on
 	// the filter state without `page` once hashtag volume or list traffic makes that
 	// measurable.
-	const queryFilters = useMemo(
-		() => mapArticleFiltersToGeneratedParams(filterState, { includeFacets: true }),
-		[filterState],
-	);
+	const queryFilters = mapArticleFiltersToGeneratedParams(filterState, { includeFacets: true });
 
 	const { articles, total, error, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, isError, data } =
 		useInfiniteArticles({ filters: queryFilters });
@@ -69,34 +66,20 @@ const ArticleList: React.FC = () => {
 	// authoritative and later pages cannot disagree with it.
 	const facets = data?.pages?.[0]?.facets ?? [];
 
-	const applyState = useCallback(
-		(next: ArticleListFilterState) => {
-			setSearchParams(serializeArticleListFilterState(next));
-		},
-		[setSearchParams],
-	);
+	const applyState = (next: ArticleListFilterState) => {
+		setSearchParams(serializeArticleListFilterState(next));
+	};
 
-	const handleSearch = useCallback(
-		(q: string) => applyState(resetPage({ ...filterState, q })),
-		[applyState, filterState],
-	);
+	const handleSearch = (q: string) => applyState(resetPage({ ...filterState, q }));
 
-	const handleToggleJlptLevel = useCallback(
-		(level: ArticleIndexJlptLevelsItem) => applyState(toggleJlptLevel(filterState, level)),
-		[applyState, filterState],
-	);
+	const handleToggleJlptLevel = (level: ArticleIndexJlptLevelsItem) =>
+		applyState(toggleJlptLevel(filterState, level));
 
-	const handleToggleHashtag = useCallback(
-		(hashtagId: number) => applyState(toggleHashtagId(filterState, hashtagId)),
-		[applyState, filterState],
-	);
+	const handleToggleHashtag = (hashtagId: number) => applyState(toggleHashtagId(filterState, hashtagId));
 
-	const handleSortChange = useCallback(
-		(sort: ArticleIndexSort) => applyState(resetPage({ ...filterState, sort })),
-		[applyState, filterState],
-	);
+	const handleSortChange = (sort: ArticleIndexSort) => applyState(resetPage({ ...filterState, sort }));
 
-	const handleReset = useCallback(() => setSearchParams(new URLSearchParams()), [setSearchParams]);
+	const handleReset = () => setSearchParams(new URLSearchParams());
 
 	const newArticleAction = isAuthenticated ? (
 		<Button to="/newarticle" variant="primary">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { StudyDeck } from '@/api/flashcards/deck';
 import { useSessionRecorder, type SessionRecorderClient } from '@/api/flashcards/sessions';
 
@@ -40,7 +40,7 @@ export const useStudyRun = ({ catalogueId, deck, isPlaying, isAuthenticated, cli
 	}, [runKey, deck, catalogueId, recorder]);
 
 	/** "Study again": the same deck from the top, as a new run and a new saved session. */
-	const restart = useCallback(() => setRun((current) => ({ ...current, no: current.no + 1 })), []);
+	const restart = () => setRun((current) => ({ ...current, no: current.no + 1 }));
 
 	return { runKey, recorder, restart };
 };

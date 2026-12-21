@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch, type FieldPath } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ApiError } from '@/api/apiError';
@@ -69,7 +69,6 @@ export function ArticleForm({
 	note,
 	cancel,
 }: ArticleFormProps) {
-	const schema = useMemo(() => buildArticleFormSchema({ requireEnglishTitle }), [requireEnglishTitle]);
 	const [showNoChanges, setShowNoChanges] = useState(false);
 
 	const {
@@ -83,7 +82,7 @@ export function ArticleForm({
 		defaultValues: initialValues,
 		// Errors appear once a field is left, or on submit, and then follow every keystroke.
 		mode: 'onTouched',
-		resolver: zodResolver(schema),
+		resolver: zodResolver(buildArticleFormSchema({ requireEnglishTitle })),
 	});
 
 	const [titleJp, titleEn, contentJp, contentEn, sourceLink] = useWatch({

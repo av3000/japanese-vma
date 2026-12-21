@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { useDeleteArticleMutation } from '@/api/articles/hooks/useDeleteArticleMutation';
 import { useInfiniteArticles, type ArticleListFilters } from '@/api/articles/hooks/useInfiniteArticles';
@@ -95,13 +95,10 @@ const DashboardArticlesPanel: React.FC<DashboardArticlesPanelProps> = ({
 	onViewChange,
 	listGate = 'open',
 }) => {
-	const commitKeyword = useCallback((q: string) => onViewChange({ q }, { replace: true }), [onViewChange]);
+	const commitKeyword = (q: string) => onViewChange({ q }, { replace: true });
 	const { draft, setDraft, applyNow } = useDashboardKeyword(view.q, commitKeyword);
 
-	const filters = useMemo(
-		() => dashboardArticleFilters(user.uuid, view.q, view.status),
-		[user.uuid, view.q, view.status],
-	);
+	const filters = dashboardArticleFilters(user.uuid, view.q, view.status);
 	const { articles, ...loaded } = useInfiniteArticles({ filters, enabled: listGate === 'open' });
 	// A list known to be empty is not "loading", although its query never ran.
 	const query = listGate === 'empty' ? { ...loaded, isPending: false, isError: false, total: 0 } : loaded;

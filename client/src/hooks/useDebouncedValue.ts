@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /** How long a search box waits after the last keystroke before it asks the server. */
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -16,7 +16,7 @@ export const useDebouncedValue = <T>(value: T, delayMs: number) => {
 		return () => window.clearTimeout(timeoutId);
 	}, [value, delayMs]);
 
-	const flush = useCallback(() => setDebounced(value), [value]);
+	const flush = () => setDebounced(value);
 
 	return [debounced, flush] as const;
 };

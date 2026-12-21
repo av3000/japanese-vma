@@ -95,17 +95,22 @@ const columns: DataTableColumn<RadicalResource>[] = [
 const STACKED = { columns: '48px minmax(0, 1fr)', areas: ['glyph meaning', 'glyph reading', 'glyph strokes'] };
 
 /** The Radicals list as an Index table: the same table as the other lists, not a glyph grid. */
-export const RadicalTable: React.FC<RadicalTableProps> = ({ radicals, loading, empty, trailingColumns }) => (
-	<DataTable
-		label="Radicals"
-		columns={withTrailingColumns(columns, trailingColumns)}
-		rows={radicals}
-		getRowKey={(radical) => radical.uuid}
-		loading={loading}
-		empty={empty}
-		stacked={withTrailingAreas(STACKED, trailingColumns)}
-		className={styles.table}
-	/>
-);
+export const RadicalTable: React.FC<RadicalTableProps> = ({ radicals, loading, empty, trailingColumns }) => {
+	// Stable while `trailingColumns` is, so untouched rows do not re-render.
+	const tableColumns = React.useMemo(() => withTrailingColumns(columns, trailingColumns), [trailingColumns]);
+
+	return (
+		<DataTable
+			label="Radicals"
+			columns={tableColumns}
+			rows={radicals}
+			getRowKey={(radical) => radical.uuid}
+			loading={loading}
+			empty={empty}
+			stacked={withTrailingAreas(STACKED, trailingColumns)}
+			className={styles.table}
+		/>
+	);
+};
 
 export default RadicalTable;

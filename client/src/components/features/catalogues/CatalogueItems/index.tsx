@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CatalogueArticleItem } from '@/api/catalogues/catalogues';
 import {
@@ -109,6 +109,35 @@ const ItemsList: React.FC<{
 const emptyFor = (list: PagedIndex<unknown>, noun: string, empty: DataTableEmpty): DataTableEmpty =>
 	list.keyword ? { title: `No ${noun} match “${list.keyword}”.`, hint: 'Try another search.' } : empty;
 
+type RemoveHandler = (id: number, label: string) => void;
+
+/** The owner's Remove column, or no column when removing is off. */
+const removeColumn = <Row,>(
+	onRemove: RemoveHandler | undefined,
+	idOf: (row: Row) => number,
+	labelOf: (row: Row) => string,
+): DataTableColumn<Row>[] =>
+	onRemove
+		? [
+				{
+					id: 'remove',
+					header: 'Remove',
+					headerHidden: true,
+					width: 'shrink',
+					cell: (row) => (
+						<Button
+							variant="secondary-outline"
+							size="sm"
+							onClick={() => onRemove(idOf(row), labelOf(row))}
+							aria-label={`Remove ${labelOf(row)} from this catalogue`}
+						>
+							Remove
+						</Button>
+					),
+				},
+			]
+		: [];
+
 /**
  * A catalogue's items: kanji, words, radicals and sentences as the dictionary tables, 25 to a
  * numbered page with a page size and a search, and articles as a compact list. The owner can switch on "Manage items" to get a Remove button
@@ -129,41 +158,20 @@ export const CatalogueItems: React.FC<CatalogueItemsProps> = ({
 		id: 'catalogue-remove-item-modal',
 		onClose: () => setPendingRemoval(null),
 	});
+	const { open: openRemoval } = confirmRemoval;
 	const removeItem = useRemoveCatalogueItem(catalogueUuid, family ?? 'articles');
 	const canManage = isOwner && isManaging;
 
+	// Stable while the dialog's `open` is, so each family's Remove column, and the table rows under
+	// it, keep their identity across renders.
 	const askToRemove = useCallback(
 		(id: number, label: string) => {
 			setPendingRemoval({ id, label });
-			confirmRemoval.open();
+			openRemoval();
 		},
-		[confirmRemoval],
+		[openRemoval],
 	);
-
-	const removeColumn = useCallback(
-		<Row,>(idOf: (row: Row) => number, labelOf: (row: Row) => string): DataTableColumn<Row>[] =>
-			canManage
-				? [
-						{
-							id: 'remove',
-							header: 'Remove',
-							headerHidden: true,
-							width: 'shrink',
-							cell: (row) => (
-								<Button
-									variant="secondary-outline"
-									size="sm"
-									onClick={() => askToRemove(idOf(row), labelOf(row))}
-									aria-label={`Remove ${labelOf(row)} from this catalogue`}
-								>
-									Remove
-								</Button>
-							),
-						},
-					]
-				: [],
-		[canManage, askToRemove],
-	);
+	const onRemove = canManage ? askToRemove : undefined;
 
 	if (!family) {
 		return (
@@ -195,46 +203,16 @@ export const CatalogueItems: React.FC<CatalogueItemsProps> = ({
 			) : null}
 
 			{family === 'kanji' ? (
-				<KanjiItems
-					catalogueUuid={catalogueUuid}
-					showSave={showSave}
-					empty={empty}
-					trailingColumns={removeColumn<KanjiResource>(
-						(kanji) => kanji.id,
-						(kanji) => kanji.character,
-					)}
-				/>
+				<KanjiItems catalogueUuid={catalogueUuid} showSave={showSave} empty={empty} onRemove={onRemove} />
 			) : null}
 			{family === 'words' ? (
-				<WordItems
-					catalogueUuid={catalogueUuid}
-					showSave={showSave}
-					empty={empty}
-					trailingColumns={removeColumn<WordResource>(
-						(word) => word.id,
-						(word) => word.word,
-					)}
-				/>
+				<WordItems catalogueUuid={catalogueUuid} showSave={showSave} empty={empty} onRemove={onRemove} />
 			) : null}
 			{family === 'radicals' ? (
-				<RadicalItems
-					catalogueUuid={catalogueUuid}
-					empty={empty}
-					trailingColumns={removeColumn<RadicalResource>(
-						(radical) => radical.id,
-						(radical) => shortLabel(radical.radical),
-					)}
-				/>
+				<RadicalItems catalogueUuid={catalogueUuid} empty={empty} onRemove={onRemove} />
 			) : null}
 			{family === 'sentences' ? (
-				<SentenceItems
-					catalogueUuid={catalogueUuid}
-					empty={empty}
-					trailingColumns={removeColumn<SentenceResource>(
-						(sentence) => sentence.id,
-						(sentence) => shortLabel(sentence.content),
-					)}
-				/>
+				<SentenceItems catalogueUuid={catalogueUuid} empty={empty} onRemove={onRemove} />
 			) : null}
 			{family === 'articles' ? (
 				<CatalogueArticleList
@@ -266,10 +244,11 @@ export const CatalogueItems: React.FC<CatalogueItemsProps> = ({
 	);
 };
 
-interface FamilyItemsProps<Row> {
+interface FamilyItemsProps {
 	catalogueUuid: string;
 	empty: DataTableEmpty;
-	trailingColumns: DataTableColumn<Row>[];
+	/** Set while the owner manages items: adds a Remove column. */
+	onRemove: RemoveHandler | undefined;
 }
 
 /** Saving from a row writes the new state into every cached page of the family's list. */
@@ -294,14 +273,23 @@ const useSaveStateWriter = (family: CatalogueFamily, catalogueUuid: string) => {
 	);
 };
 
-const KanjiItems: React.FC<FamilyItemsProps<KanjiResource> & { showSave: boolean }> = ({
+const KanjiItems: React.FC<FamilyItemsProps & { showSave: boolean }> = ({
 	catalogueUuid,
 	showSave,
 	empty,
-	trailingColumns,
+	onRemove,
 }) => {
 	const list = useCatalogueKanjiPages(catalogueUuid);
 	const writeSaveState = useSaveStateWriter('kanji', catalogueUuid);
+	const trailingColumns = useMemo(
+		() =>
+			removeColumn<KanjiResource>(
+				onRemove,
+				(kanji) => kanji.id,
+				(kanji) => kanji.character,
+			),
+		[onRemove],
+	);
 
 	return (
 		<ItemsList list={list} noun="kanji">
@@ -317,14 +305,23 @@ const KanjiItems: React.FC<FamilyItemsProps<KanjiResource> & { showSave: boolean
 	);
 };
 
-const WordItems: React.FC<FamilyItemsProps<WordResource> & { showSave: boolean }> = ({
+const WordItems: React.FC<FamilyItemsProps & { showSave: boolean }> = ({
 	catalogueUuid,
 	showSave,
 	empty,
-	trailingColumns,
+	onRemove,
 }) => {
 	const list = useCatalogueWordPages(catalogueUuid);
 	const writeSaveState = useSaveStateWriter('words', catalogueUuid);
+	const trailingColumns = useMemo(
+		() =>
+			removeColumn<WordResource>(
+				onRemove,
+				(word) => word.id,
+				(word) => word.word,
+			),
+		[onRemove],
+	);
 
 	return (
 		<ItemsList list={list} noun="words">
@@ -340,8 +337,17 @@ const WordItems: React.FC<FamilyItemsProps<WordResource> & { showSave: boolean }
 	);
 };
 
-const RadicalItems: React.FC<FamilyItemsProps<RadicalResource>> = ({ catalogueUuid, empty, trailingColumns }) => {
+const RadicalItems: React.FC<FamilyItemsProps> = ({ catalogueUuid, empty, onRemove }) => {
 	const list = useCatalogueRadicalPages(catalogueUuid);
+	const trailingColumns = useMemo(
+		() =>
+			removeColumn<RadicalResource>(
+				onRemove,
+				(radical) => radical.id,
+				(radical) => shortLabel(radical.radical),
+			),
+		[onRemove],
+	);
 
 	return (
 		<ItemsList list={list} noun="radicals">
@@ -355,8 +361,17 @@ const RadicalItems: React.FC<FamilyItemsProps<RadicalResource>> = ({ catalogueUu
 	);
 };
 
-const SentenceItems: React.FC<FamilyItemsProps<SentenceResource>> = ({ catalogueUuid, empty, trailingColumns }) => {
+const SentenceItems: React.FC<FamilyItemsProps> = ({ catalogueUuid, empty, onRemove }) => {
 	const list = useCatalogueSentencePages(catalogueUuid);
+	const trailingColumns = useMemo(
+		() =>
+			removeColumn<SentenceResource>(
+				onRemove,
+				(sentence) => sentence.id,
+				(sentence) => shortLabel(sentence.content),
+			),
+		[onRemove],
+	);
 
 	return (
 		<ItemsList list={list} noun="sentences">
