@@ -170,6 +170,16 @@ final class PassportThirteenUpgradeTest extends TestCase
         self::assertSame([], $json->values()->all());
     }
 
+    public function test_passports_device_code_routes_are_not_registered(): void
+    {
+        $uris = collect(Route::getRoutes()->getRoutes())->map(fn ($route): string => $route->uri());
+
+        $device = $uris->filter(fn (string $uri): bool => preg_match('#^oauth/device#', $uri) === 1);
+
+        self::assertSame([], $device->values()->all());
+        $this->postJson('/oauth/device/code')->assertNotFound();
+    }
+
     private function signedInRequest(string $token): \Illuminate\Testing\TestResponse
     {
         $this->app->make('auth')->forgetGuards();

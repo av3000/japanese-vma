@@ -130,6 +130,12 @@ class AuthServiceProvider extends ServiceProvider
 
     public function register()
     {
+        // Assistants sign in with the authorization code grant only. Passport reads this flag when it
+        // loads its routes in its own boot(), so it is set here, while providers register. With the
+        // grant off, no `/oauth/device*` route exists and `passport:purge` skips `oauth_device_codes`,
+        // a table this app has no migration for.
+        Passport::$deviceCodeGrantEnabled = false;
+
         $this->app->bind(
             CurrentUserProviderInterface::class,
             PassportCurrentUserProvider::class,

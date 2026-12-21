@@ -73,11 +73,8 @@ final class ConnectedAssistantsTest extends TestCase
         $this->travelTo($connectedAt->copy()->addHours(3));
         $this->refresh($assistant['client_id'], $assistant['refresh_token'])->assertOk();
 
-        // What `passport:purge` deletes: revoked tokens and revoked refresh tokens. The command itself
-        // also clears the device code table, which this app has no migration for.
         $this->assertGreaterThan(0, DB::table('oauth_access_tokens')->where('revoked', true)->count());
-        DB::table('oauth_refresh_tokens')->where('revoked', true)->delete();
-        DB::table('oauth_access_tokens')->where('revoked', true)->delete();
+        $this->artisan('passport:purge')->assertExitCode(0);
         $this->assertSame(0, DB::table('oauth_access_tokens')->where('revoked', true)->count());
 
         $row = $this->asLearner($learner)->getJson('/api/v1/me/assistants')->assertOk()->json('data.0');
