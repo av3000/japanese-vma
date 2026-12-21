@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { getElemCSSVars } from '../settingsGetter';
 import styles from './TokenGroup.module.css';
 
@@ -164,20 +164,13 @@ const renderPreview = (
 export const TokenGroup: React.FC<TokenGroupProps> = ({ prefix, kind, scale }) => {
 	const key = Array.isArray(prefix) ? prefix.join('|') : prefix;
 
-	const tokens = useMemo<Token[]>(
-		() =>
-			key
-				.split('|')
-				.flatMap((item) => Object.entries(getElemCSSVars(item)))
-				.map(([name, value]) => ({ name, value: value.trim() })),
-		[key],
-	);
+	const tokens: Token[] = key
+		.split('|')
+		.flatMap((item) => Object.entries(getElemCSSVars(item)))
+		.map(([name, value]) => ({ name, value: value.trim() }));
 
-	const zIndexes = useMemo<Record<string, number>>(
-		() =>
-			kind === 'zIndex' ? Object.fromEntries(tokens.map((token) => [token.name, resolveZIndex(token.name)])) : {},
-		[kind, tokens],
-	);
+	const zIndexes: Record<string, number> =
+		kind === 'zIndex' ? Object.fromEntries(tokens.map((token) => [token.name, resolveZIndex(token.name)])) : {};
 
 	if (!tokens.length) {
 		return <p className={styles.error}>No results for {`'${key}'`}.</p>;

@@ -1,29 +1,32 @@
 import * as React from 'react';
 import classNames from 'classnames';
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import type { ConnectionStatus } from '@/lib/echo/types';
 import { useWebSocket } from '@/providers/contexts/socket-provider';
 import styles from './SocketStatusIndicator.module.css';
 
 type StatusVariant = 'success' | 'pending' | 'destructive';
+
+const statusDisplay = (connectionStatus: ConnectionStatus): { variant: StatusVariant; label: string } => {
+	switch (connectionStatus) {
+		case 'connected':
+			return { variant: 'success', label: 'connected' };
+		case 'connecting':
+		case 'reconnecting':
+			return { variant: 'pending', label: connectionStatus };
+		case 'failed':
+		case 'disconnected':
+		default:
+			return { variant: 'destructive', label: connectionStatus };
+	}
+};
 
 const SocketStatusIndicator: React.FC = () => {
 	const { connectionStatus, lastError, connectionInfo, hasAttemptedConnection, isConfigured } = useWebSocket();
 	const [isOpen, setIsOpen] = React.useState(false);
 	const [isPinned, setIsPinned] = React.useState(false);
 
-	const { variant, label } = React.useMemo<{ variant: StatusVariant; label: string }>(() => {
-		switch (connectionStatus) {
-			case 'connected':
-				return { variant: 'success', label: 'connected' };
-			case 'connecting':
-			case 'reconnecting':
-				return { variant: 'pending', label: connectionStatus };
-			case 'failed':
-			case 'disconnected':
-			default:
-				return { variant: 'destructive', label: connectionStatus };
-		}
-	}, [connectionStatus]);
+	const { variant, label } = statusDisplay(connectionStatus);
 
 	if (!isConfigured) {
 		return null;

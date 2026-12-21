@@ -32,7 +32,7 @@ const WordsList: React.FC = () => {
 	const queryFilters = useMemo(() => getWordListFilters(keyword), [keyword]);
 	const { words, ...query } = useInfiniteWords({ filters: queryFilters });
 
-	const handleSearch = useCallback((nextKeyword: string) => applySearch({ keyword: nextKeyword }), [applySearch]);
+	const handleSearch = (nextKeyword: string) => applySearch({ keyword: nextKeyword });
 
 	// Stable across renders, so the table keeps its columns and untouched rows do not re-render.
 	const handleWordBookmarkStateChange = useCallback(

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { StudyCard, StudyDeck } from '@/api/flashcards/deck';
 import { grade } from '@/api/flashcards/grading';
 import type { SaveStatus } from '@/api/flashcards/sessions';
@@ -63,27 +63,24 @@ export const StudySession = ({
 	const promptJapanese = isJapaneseField(deck.config.prompt);
 	const answerJapanese = isJapaneseField(deck.config.answer);
 	const total = cards.length;
-	const correctCount = useMemo(() => answers.filter((answer) => answer.correct).length, [answers]);
+	const correctCount = answers.filter((answer) => answer.correct).length;
 
-	const record = useCallback(
-		(card: StudyCard, given: string, correct: boolean, matched: string | null, index: number) => {
-			const answer: SessionAnswer = {
-				card,
-				given,
-				correct,
-				matched,
-				responseMs: Date.now() - startedAtRef.current,
-			};
-			setAnswers((current) => [...current, answer]);
-			setPhase({ kind: 'feedback', index, answer });
-			onAnswer?.(answer, attemptNo);
-		},
-		[attemptNo, onAnswer],
-	);
+	const record = (card: StudyCard, given: string, correct: boolean, matched: string | null, index: number) => {
+		const answer: SessionAnswer = {
+			card,
+			given,
+			correct,
+			matched,
+			responseMs: Date.now() - startedAtRef.current,
+		};
+		setAnswers((current) => [...current, answer]);
+		setPhase({ kind: 'feedback', index, answer });
+		onAnswer?.(answer, attemptNo);
+	};
 
 	// The event that moves to the summary is the one that reports the round; `answers`
 	// already holds the last answer because `record` ran before the learner could advance.
-	const next = useCallback(() => {
+	const next = () => {
 		if (phase.kind !== 'feedback') return;
 
 		const nextIndex = phase.index + 1;
@@ -95,27 +92,24 @@ export const StudySession = ({
 
 		startedAtRef.current = Date.now();
 		setPhase({ kind: 'question', index: nextIndex });
-	}, [phase, total, answers, attemptNo, onRoundComplete]);
+	};
 
-	const startRound = useCallback((roundCards: StudyCard[], roundNo: number) => {
+	const startRound = (roundCards: StudyCard[], roundNo: number) => {
 		setCards(roundCards);
 		setAttemptNo(roundNo);
 		setAnswers([]);
 		startedAtRef.current = Date.now();
 		setPhase({ kind: 'question', index: 0 });
-	}, []);
+	};
 
-	const restart = useCallback(
-		() => (onRestart ? onRestart() : startRound(deck.cards, 1)),
-		[onRestart, deck.cards, startRound],
-	);
+	const restart = () => (onRestart ? onRestart() : startRound(deck.cards, 1));
 
-	const retryMissed = useCallback(() => {
+	const retryMissed = () => {
 		const missed = answers.filter((answer) => !answer.correct).map((answer) => answer.card);
 		if (missed.length > 0) {
 			startRound(missed, attemptNo + 1);
 		}
-	}, [answers, attemptNo, startRound]);
+	};
 
 	if (phase.kind === 'summary') {
 		return (

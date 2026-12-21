@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { FetchCataloguesFilters } from '@/api/catalogues/catalogues';
 import { useInfiniteCatalogues } from '@/api/catalogues/hooks/useInfiniteCatalogues';
@@ -64,7 +64,7 @@ const CataloguesListPage: React.FC = () => {
 	const { isAuthenticated } = useAuth();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const appliedKey = searchParams.toString();
-	const filters = useMemo(() => parseCatalogueListSearchParams(new URLSearchParams(appliedKey)), [appliedKey]);
+	const filters = parseCatalogueListSearchParams(searchParams);
 
 	// The draft follows the URL whenever the URL changes (submit, back/forward), and only then.
 	const [draft, setDraft] = useState<CatalogueSearchFilters>(filters);
@@ -74,7 +74,7 @@ const CataloguesListPage: React.FC = () => {
 		setDraft(filters);
 	}
 
-	const queryFilters = useMemo(() => mapSearchFiltersToCatalogueParams(filters), [filters]);
+	const queryFilters = mapSearchFiltersToCatalogueParams(filters);
 	const { catalogues, total, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, error, isError } =
 		useInfiniteCatalogues({
 			filters: queryFilters,

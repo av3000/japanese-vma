@@ -51,15 +51,20 @@ const columns: DataTableColumn<SentenceResource>[] = [
  * payload carries no translation, so there is no translation column. Rows stack one cell per line
  * below 768px.
  */
-export const SentenceTable: React.FC<SentenceTableProps> = ({ sentences, loading, empty, trailingColumns }) => (
-	<DataTable
-		label="Sentences"
-		columns={withTrailingColumns(columns, trailingColumns)}
-		rows={sentences}
-		getRowKey={(sentence) => sentence.uuid}
-		loading={loading}
-		empty={empty}
-	/>
-);
+export const SentenceTable: React.FC<SentenceTableProps> = ({ sentences, loading, empty, trailingColumns }) => {
+	// Stable while `trailingColumns` is, so untouched rows do not re-render.
+	const tableColumns = React.useMemo(() => withTrailingColumns(columns, trailingColumns), [trailingColumns]);
+
+	return (
+		<DataTable
+			label="Sentences"
+			columns={tableColumns}
+			rows={sentences}
+			getRowKey={(sentence) => sentence.uuid}
+			loading={loading}
+			empty={empty}
+		/>
+	);
+};
 
 export default SentenceTable;

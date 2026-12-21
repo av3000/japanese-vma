@@ -52,10 +52,7 @@ const KanjisList = () => {
 
 	const { kanjis, ...query } = useInfiniteKanjis({ filters });
 
-	const handleSearch = useCallback(
-		(next: KanjiSearchFilters) => applySearch({ keyword: next.keyword, jlpt: next.jlpt }),
-		[applySearch],
-	);
+	const handleSearch = (next: KanjiSearchFilters) => applySearch({ keyword: next.keyword, jlpt: next.jlpt });
 
 	// Stable across renders, so the table keeps its columns and untouched rows do not re-render.
 	const handleKanjiBookmarkStateChange = useCallback(

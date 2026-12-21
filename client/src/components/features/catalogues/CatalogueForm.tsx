@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch, type FieldPath } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { ApiError } from '@/api/apiError';
@@ -26,6 +26,8 @@ type CatalogueFormField = Extract<keyof CatalogueFormValues, string>;
 export type CatalogueFormSubmitMeta = {
 	dirtyKeys: CatalogueFormField[];
 };
+
+const catalogueFormSchema = buildCatalogueFormSchema();
 
 /** Visual order: server errors focus the first of these that failed. */
 const CATALOGUE_FORM_FIELDS: readonly FieldPath<CatalogueFormValues>[] = ['title', 'type', 'tags', 'publicity'];
@@ -70,7 +72,6 @@ export const CatalogueForm = ({
 	note,
 	cancel,
 }: CatalogueFormProps) => {
-	const schema = useMemo(() => buildCatalogueFormSchema(), []);
 	const [showNoChanges, setShowNoChanges] = useState(false);
 
 	const {
@@ -83,7 +84,7 @@ export const CatalogueForm = ({
 	} = useForm<CatalogueFormValues>({
 		defaultValues: initialValues,
 		mode: 'onTouched',
-		resolver: zodResolver(schema),
+		resolver: zodResolver(catalogueFormSchema),
 	});
 
 	const title = useWatch({ control, name: 'title' }) ?? '';

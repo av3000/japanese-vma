@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useRef } from 'react';
 import type { InfiniteData } from '@tanstack/react-query';
 import type { ArticleDetailResource } from '@/api/generated/model/articleDetailResource';
 import type { ArticleListResource } from '@/api/generated/model/articleListResource';
@@ -63,20 +63,17 @@ export const useProcessingRefetchInterval = <TData>(hasNonTerminal: (data: TData
 	const { connectionStatus } = useWebSocket();
 	const pollingSinceMs = useRef<number | null>(null);
 
-	return useCallback(
-		(query: { state: { data: TData | undefined } }): ProcessingRefetchInterval => {
-			const nowMs = Date.now();
-			const interval = resolveProcessingRefetchInterval({
-				hasNonTerminal: hasNonTerminal(query.state.data),
-				connectionStatus,
-				pollingSinceMs: pollingSinceMs.current,
-				nowMs,
-			});
+	return (query: { state: { data: TData | undefined } }): ProcessingRefetchInterval => {
+		const nowMs = Date.now();
+		const interval = resolveProcessingRefetchInterval({
+			hasNonTerminal: hasNonTerminal(query.state.data),
+			connectionStatus,
+			pollingSinceMs: pollingSinceMs.current,
+			nowMs,
+		});
 
-			pollingSinceMs.current = interval === false ? null : (pollingSinceMs.current ?? nowMs);
+		pollingSinceMs.current = interval === false ? null : (pollingSinceMs.current ?? nowMs);
 
-			return interval;
-		},
-		[connectionStatus, hasNonTerminal],
-	);
+		return interval;
+	};
 };

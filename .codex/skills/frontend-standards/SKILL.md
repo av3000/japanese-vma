@@ -49,7 +49,7 @@ Frontmatter `title`, `impact` (CRITICAL, HIGH, MEDIUM or LOW), optional `impactD
 - [`repo-no-ts-nocheck`](rules/repo-no-ts-nocheck.md): No @ts-nocheck *(enforced by tooling)*
 - [`repo-theme-slots-not-names`](rules/repo-theme-slots-not-names.md): Themes Change Appearance Through Slots, Never by Name *(enforced by tooling)*
 
-### MEDIUM (22)
+### MEDIUM (23)
 
 - [`client-query-pending-vs-fetching`](rules/client-query-pending-vs-fetching.md): isPending for First Load, isFetching for Background Refetch
 - [`repo-adapter-todo-shape`](rules/repo-adapter-todo-shape.md): A Temporary Adapter Names Its Reason, Target and Removal
@@ -64,6 +64,7 @@ Frontmatter `title`, `impact` (CRITICAL, HIGH, MEDIUM or LOW), optional `impactD
 - [`repo-lang-ja`](rules/repo-lang-ja.md): Japanese Text Carries lang="ja"
 - [`repo-layout-primitives`](rules/repo-layout-primitives.md): Lay Out With Container, Stack, Cluster and Grid
 - [`repo-map-numeric-types-once`](rules/repo-map-numeric-types-once.md): Map Numeric Types Once, Near the Data Boundary
+- [`repo-memo-needs-a-reader`](rules/repo-memo-needs-a-reader.md): Memoise Only for a Reader That Compares Identity
 - [`repo-parse-route-params-once`](rules/repo-parse-route-params-once.md): Parse Route Params Once, Near the Top
 - [`repo-reduced-motion`](rules/repo-reduced-motion.md): Respect prefers-reduced-motion
 - [`repo-shared-components-first`](rules/repo-shared-components-first.md): Reuse the Shared Components Before Writing Markup

@@ -72,57 +72,48 @@ export const InputTags = React.forwardRef<HTMLInputElement, InputTagsProps>(func
 
 	const tags = isControlled ? value : internalTags;
 
-	const updateTags = React.useCallback(
-		(nextTags: string[]) => {
-			if (!isControlled) {
-				setInternalTags(nextTags);
-			}
+	const updateTags = (nextTags: string[]) => {
+		if (!isControlled) {
+			setInternalTags(nextTags);
+		}
 
-			onChange?.(nextTags);
-		},
-		[isControlled, onChange],
-	);
+		onChange?.(nextTags);
+	};
 
-	const canAddTag = React.useCallback(
-		(candidate: string) => {
-			if (!candidate) {
+	const canAddTag = (candidate: string) => {
+		if (!candidate) {
+			return false;
+		}
+
+		if (maxTags !== undefined && tags.length >= maxTags) {
+			return false;
+		}
+
+		if (maxTagLength !== undefined && candidate.length > maxTagLength) {
+			return false;
+		}
+
+		if (!allowDuplicates) {
+			const normalizedCandidate = candidate.toLowerCase();
+			const hasDuplicate = tags.some((tag) => tag.toLowerCase() === normalizedCandidate);
+			if (hasDuplicate) {
 				return false;
 			}
+		}
 
-			if (maxTags !== undefined && tags.length >= maxTags) {
-				return false;
-			}
+		return true;
+	};
 
-			if (maxTagLength !== undefined && candidate.length > maxTagLength) {
-				return false;
-			}
+	const addTag = (rawTag: string) => {
+		const normalizedTag = rawTag.trim();
 
-			if (!allowDuplicates) {
-				const normalizedCandidate = candidate.toLowerCase();
-				const hasDuplicate = tags.some((tag) => tag.toLowerCase() === normalizedCandidate);
-				if (hasDuplicate) {
-					return false;
-				}
-			}
+		if (!canAddTag(normalizedTag)) {
+			return false;
+		}
 
-			return true;
-		},
-		[allowDuplicates, maxTagLength, maxTags, tags],
-	);
-
-	const addTag = React.useCallback(
-		(rawTag: string) => {
-			const normalizedTag = rawTag.trim();
-
-			if (!canAddTag(normalizedTag)) {
-				return false;
-			}
-
-			updateTags([...tags, normalizedTag]);
-			return true;
-		},
-		[canAddTag, tags, updateTags],
-	);
+		updateTags([...tags, normalizedTag]);
+		return true;
+	};
 
 	const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const nextValue =
