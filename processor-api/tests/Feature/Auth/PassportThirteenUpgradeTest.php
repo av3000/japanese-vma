@@ -11,13 +11,13 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Once;
 use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
 use League\OAuth2\Server\AuthorizationServer;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\HttpFoundation\Request;
 use Tests\Support\CreatesPersonalAccessClient;
+use Tests\Support\PassportTwelveClients;
 use Tests\Support\SeedsBaselineData;
 use Tests\TestCase;
 
@@ -26,15 +26,19 @@ use Tests\TestCase;
  *
  * Production holds OAuth clients and tokens written by Passport 12, so the tests that matter most
  * put the `oauth_clients` table back into its old shape, store rows the old way and only then run
- * the migration.
+ * the migration. The migration that later drops the old columns is rolled back first, so these
+ * tests keep looking at the schema this migration leaves behind.
  */
 final class PassportThirteenUpgradeTest extends TestCase
 {
     use CreatesPersonalAccessClient;
+    use PassportTwelveClients;
     use RefreshDatabase;
     use SeedsBaselineData;
 
     private const MIGRATION = 'database/migrations/2026_12_16_000000_add_passport_13_columns_to_oauth_clients_table.php';
+
+    private const DROP_MIGRATION = 'database/migrations/2026_12_18_000000_drop_passport_12_columns_from_oauth_clients_table.php';
 
     protected function setUp(): void
     {
@@ -170,16 +174,9 @@ final class PassportThirteenUpgradeTest extends TestCase
         self::assertSame([], $json->values()->all());
     }
 
-    private function signedInRequest(string $token): \Illuminate\Testing\TestResponse
-    {
-        $this->app->make('auth')->forgetGuards();
-        Once::flush();
-
-        return $this->withToken($token)->getJson('/api/v1/me');
-    }
-
     private function rollBackClientMigration(): void
     {
+        Artisan::call('migrate:rollback', ['--path' => self::DROP_MIGRATION, '--force' => true]);
         Artisan::call('migrate:rollback', ['--path' => self::MIGRATION, '--force' => true]);
 
         self::assertFalse(Schema::hasColumn('oauth_clients', 'grant_types'));
@@ -190,24 +187,5 @@ final class PassportThirteenUpgradeTest extends TestCase
         Artisan::call('migrate', ['--path' => self::MIGRATION, '--force' => true]);
 
         self::assertTrue(Schema::hasColumn('oauth_clients', 'grant_types'));
-    }
-
-    /**
-     * @param array<string, mixed> $attributes
-     */
-    private function insertPassport12Client(array $attributes): void
-    {
-        DB::table('oauth_clients')->insert($attributes + [
-            'user_id' => null,
-            'name' => 'Stored by Passport 12',
-            'secret' => null,
-            'provider' => null,
-            'redirect' => '',
-            'personal_access_client' => false,
-            'password_client' => false,
-            'revoked' => false,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
     }
 }
