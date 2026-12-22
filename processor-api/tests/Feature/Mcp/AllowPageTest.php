@@ -57,6 +57,19 @@ final class AllowPageTest extends TestCase
         $page->assertSee('>Cancel</button>', false);
     }
 
+    public function test_the_page_names_the_app_it_runs_in(): void
+    {
+        config(['app.name' => 'Study Hub']);
+        $clientId = (string) $this->registerAssistant()->assertCreated()->json('client_id');
+
+        $page = $this->openAllowPage(User::factory()->create(), $clientId, Str::random(64));
+
+        $page->assertOk();
+        $page->assertSee('on Study Hub');
+        $page->assertSee('· Study Hub</title>', false);
+        $page->assertDontSee('on Laravel');
+    }
+
     public function test_the_page_shows_the_registered_address_when_the_request_names_none(): void
     {
         $learner = User::factory()->create();
