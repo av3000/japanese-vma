@@ -207,6 +207,7 @@ Provider-level verification remains an operational action. A documentation revie
 - Publishing generated clients from stale OpenAPI can compile while misrepresenting runtime payloads.
 - Redis/cache shape changes need a deliberate compatibility and invalidation plan.
 - Database migrations must remain compatible with the deploy order and both running revisions during rollout.
+- Once the release that drops the Passport 12 client columns (`oauth_clients.user_id`, `redirect`, `personal_access_client`, `password_client`, and the `oauth_personal_access_clients` table) has run its migration, an image older than the Passport 13 release cannot be rolled back to. That migration must not run in the same deploy as the one that added the Passport 13 columns, because migrations run before Render moves to the new image.
 
 ## Operational Sources
 
